@@ -36,6 +36,7 @@ class _SourceSite(Structure):
                 ('wgt_ww_born', c_double),
                 ('n_split', c_int64),
                 ('n_collision', c_int),
+                ('birth_mesh_bin', c_int),
                 ('lifetime', c_double)]
 
 # Define input type for numpy arrays that will be passed into C++ functions
