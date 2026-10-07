@@ -18,7 +18,8 @@ def test_ifp_generation_time_weight_windows():
     collision in a cell with a window it is split into 10 neutrons. Split
     neutrons must keep the lifetime clock of the neutron they were split from.
     When they restarted it at zero, the generation time with weight windows
-    was 13% to 14% lower than without.
+    was lower than without: by 14.3% with NNDC data, and by 13.4% on average
+    over 5 seeds with ENDF/B-VII.1 data.
     """
     model = openmc.Model()
 

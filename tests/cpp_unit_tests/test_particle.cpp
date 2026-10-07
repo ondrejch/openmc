@@ -58,8 +58,11 @@ TEST_CASE_METHOD(
   p.type() = ParticleType::photon();
   p.split(0.5);
 
+  // A neutron produced by a photon does not continue a neutron generation
+  REQUIRE(p.create_secondary(p.wgt(), p.u(), 1.0e6, ParticleType::neutron()));
+
   const auto& bank = p.local_secondary_bank();
-  REQUIRE(bank.size() == 4);
+  REQUIRE(bank.size() == 5);
   for (int i = 0; i < 2; ++i) {
     REQUIRE(bank[i].particle == ParticleType::neutron());
     REQUIRE(bank[i].lifetime == 1.25e-6);
@@ -70,6 +73,9 @@ TEST_CASE_METHOD(
     REQUIRE(bank[i].lifetime == 0.0);
     REQUIRE(bank[i].time == 3.0e-6);
   }
+  REQUIRE(bank[4].particle == ParticleType::neutron());
+  REQUIRE(bank[4].lifetime == 0.0);
+  REQUIRE(bank[4].time == 3.0e-6);
 
   // A particle started from a banked site resumes the banked lifetime
   for (const auto& site : bank) {

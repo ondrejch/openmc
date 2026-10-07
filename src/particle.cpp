@@ -115,9 +115,9 @@ bool Particle::create_secondary(
   bank.wgt_ww_born = wgt_ww_born();
   bank.n_split = n_split();
 
-  // A neutron emitted by a reaction such as (n,2n) belongs to the same
+  // A neutron emitted by a neutron reaction such as (n,2n) belongs to the same
   // generation as the neutron that produced it and keeps its lifetime clock
-  if (type.is_neutron()) {
+  if (type.is_neutron() && this->type().is_neutron()) {
     bank.lifetime = lifetime();
   }
 
