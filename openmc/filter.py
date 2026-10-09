@@ -2558,13 +2558,12 @@ class DelayedGroupBornFilter(Filter):
     neutrons of each precursor group. The group is constant along a history,
     so the filter can be used with any estimator and any score.
 
-    Particles started from sites that are not fission sites count as born
-    prompt (group 0): external source particles, and also the extra neutrons
-    of (n,xn) reactions and particles created by weight-window splitting,
-    which restart from a site at the collision or split that created them.
-    This is a limitation, shared with :class:`openmc.MeshBornFilter` and
-    :class:`openmc.LifetimeMomentFilter`, that moves the contributions of the
-    secondary and split particles of a delayed neutron to the prompt bin; see
+    External source particles count as born prompt (group 0), unless they are
+    read from a source file whose sites carry delayed groups. The extra
+    neutrons of (n,xn) reactions and the neutrons created by weight-window
+    splitting keep the delayed group of the neutron that produced them, so
+    their contributions stay in the bin of that neutron, while other secondary
+    particles, such as photons, count as born prompt; see
     :ref:`usersguide_delayed_group_born`.
 
     Unlike :class:`openmc.DelayedGroupFilter`, which bins the delayed fission

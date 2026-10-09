@@ -64,9 +64,9 @@ struct SourceSite {
   // started from a site: its fission site for a neutron from the source bank,
   // but the collision point for (n,xn) secondaries and the split point for
   // particles created by splitting. This is the same notion of birth as
-  // MeshBornFilter and LifetimeMomentFilter use. -1 for any other site. Not
-  // part of the "source_bank" compound type; written as the separate
-  // "birth_mesh_bin" dataset of eigenvalue source banks.
+  // MeshBornFilter uses. -1 for any other site. Not part of the "source_bank"
+  // compound type; written as the separate "birth_mesh_bin" dataset of
+  // eigenvalue source banks.
   int birth_mesh_bin {-1};
   double lifetime {0.0}; //!< time since birth of the neutron's generation [s]
 };
@@ -677,14 +677,12 @@ public:
   // Delayed group of the source site that the particle was started from, used
   // by DelayedGroupBornFilter: g = 1, ..., MAX_DELAYED_GROUPS for a delayed
   // fission neutron of precursor group g, and 0 for a prompt fission neutron
-  // and for a site that is not a fission site, such as an external source
-  // site or the sites that create_secondary() and split() bank for the extra
-  // neutrons of (n,xn) reactions and for split particles, which do not carry
-  // the group over. It is set only in Particle::from_source() and stays
-  // constant until the particle is started from another site. delayed_group()
-  // is set from the same site, but in multigroup mode create_fission_sites()
-  // overwrites it with the group of each fission site that the particle
-  // creates.
+  // and for an external source site. The sites that create_secondary() and
+  // split() bank for the extra neutrons of (n,xn) reactions and for split
+  // neutrons carry the group of the neutron that produced them, and those of
+  // other particles carry 0. It is set only in Particle::from_source(), from
+  // the same site as delayed_group(), so the two are equal, and it stays
+  // constant until the particle is started from another site.
   int& delayed_group_born() { return delayed_group_born_; }
   const int& delayed_group_born() const { return delayed_group_born_; }
 

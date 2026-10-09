@@ -83,7 +83,9 @@ events, so their statistical errors are correlated, which generally makes
 ratios of bins more precise than ratios of independent tallies.
 
 The time since birth, :math:`\tau`, is measured in seconds from the moment the
-particle was started from its source site. For a source particle in a
+particle was started from its source site, except that a neutron produced by an
+:math:`(n,xn)` reaction or by weight-window splitting continues the clock of the
+neutron that produced it (see the note below). For a source particle in a
 fixed-source calculation this is the time elapsed since its emission, and the
 fission neutrons transported in a fixed-source calculation are likewise
 started from their fission sites. In an eigenvalue calculation, a neutron is
@@ -91,17 +93,18 @@ started from the fission site that produced it, so for a delayed neutron
 :math:`\tau` counts from its emission rather than from the fission that created
 its precursor.
 
-.. note:: The time since birth is not carried over to secondary or split
-   particles that continue a history. The additional neutrons of
-   :math:`(n,xn)` reactions and the particles created by weight-window
-   splitting restart from :math:`\tau = 0` at the collision or split that
-   created them, instead of continuing from the birth of the neutron of the
-   source site. This is a limitation of the implementation rather than part of
-   the definition of the moments: when such reactions or weight windows are
-   present, the moments of order :math:`n \ge 1` are biased low. The birth
+.. note:: The additional neutrons of :math:`(n,xn)` reactions and the neutrons
+   created by weight-window splitting continue the clock of the neutron that
+   produced them: their :math:`\tau` is not reset at the collision or split
+   that created them. Fission neutrons, external source particles, and
+   particles other than neutrons, such as photons produced by neutron
+   reactions or created by splitting, start from :math:`\tau = 0`. The birth
    position and birth cell used by :class:`openmc.MeshBornFilter` and
-   :class:`openmc.CellBornFilter`, and the neutron lifetime of the iterated
-   fission probability method, have the same limitation.
+   :class:`openmc.CellBornFilter` still restart at the collision or split, so
+   in a tally that combines either of these filters with this one, an
+   :math:`(n,xn)` or split neutron is binned by the position or cell of that
+   collision or split, while its :math:`\tau` continues the clock of the
+   neutron that produced it.
 
 Because the filter weight changes along a track, a tally with this filter uses
 a collision estimator unless an analog estimator is requested or required by
@@ -180,20 +183,17 @@ Because every source site carries exactly one delayed group, the bins of a
 filter that lists all groups, from 0 to the number of delayed groups in the
 data, add up to the tally without the filter.
 
-.. note:: Particles started from sites that are not fission sites count as
-   born prompt (group 0). Besides external source particles, these are the
-   additional neutrons of :math:`(n,xn)` reactions and the particles created
-   by weight-window splitting, which restart from a site at the collision or
-   split that created them instead of keeping the delayed group of the
-   neutron of the source site. This is a limitation of the implementation,
-   shared with the birth position and birth cell used by
-   :class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter` and with
-   the time since birth used by :class:`openmc.LifetimeMomentFilter`: when
-   such reactions or weight windows are present, the contributions of the
-   secondary and split particles of a delayed neutron are moved to the prompt
-   bin. A fixed-source calculation that starts from a source file of fission
-   sites, or that transports fission neutrons, uses the delayed groups of
-   those sites.
+.. note:: External source particles count as born prompt (group 0). The
+   additional neutrons of :math:`(n,xn)` reactions and the neutrons created by
+   weight-window splitting keep the delayed group of the neutron that produced
+   them, as they keep its time since birth (see
+   :class:`openmc.LifetimeMomentFilter`), so their contributions stay in the
+   bin of that neutron. Other secondary particles, such as photons produced by
+   neutron reactions, count as born prompt. The birth position and birth cell
+   used by :class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter`
+   still restart at the collision or split. A fixed-source calculation that
+   starts from a source file of fission sites, or that transports fission
+   neutrons, uses the delayed groups of those sites.
 
 .. _usersguide_scores:
 

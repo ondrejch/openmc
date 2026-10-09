@@ -1665,9 +1665,10 @@ neutrons of :math:`(n,xn)` reactions, are started at the collision that
 produced them, and particles created by weight-window splitting at the point of
 the split, so the fission sites that they produce are tagged with the bin of
 that position rather than with the bin of the source site of the history. This
-is the same notion of birth as used by :class:`openmc.MeshBornFilter` and, for
-the time since birth, by :class:`openmc.LifetimeMomentFilter`, so that the tags
-are consistent with tallies using these filters.
+is the same notion of birth as used by :class:`openmc.MeshBornFilter`, so that
+the tags are consistent with tallies using this filter. The time since birth
+used by :class:`openmc.LifetimeMomentFilter` does not restart there: such a
+neutron continues the clock of the neutron that produced it.
 
 The tags are 0-based bin indices numbered in the same order as the bins of a
 :class:`openmc.MeshFilter` on the mesh: for a mesh with :math:`n_x \times n_y

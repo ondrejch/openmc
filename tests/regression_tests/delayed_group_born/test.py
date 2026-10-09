@@ -9,10 +9,11 @@ every event in energy group g is caused by a neutron born from delayed group g
 (with group 0 meaning born prompt). The tally by birth delayed group and
 energy group must be diagonal, and its diagonal must equal the tally by energy
 group alone, for any estimator. This holds for any random number sequence. It
-fails if the filter used Particle::delayed_group(), which multigroup fission
-site creation overwrites with the delayed group of the last fission site that
-the particle creates: a neutron born prompt that has created a delayed site
-would then score off the diagonal.
+fails if the birth delayed group of a neutron changes along its history, as
+Particle::delayed_group() did when multigroup fission site creation overwrote
+it with the delayed group of the last fission site that the particle created:
+a neutron born prompt that had created a delayed site then scored off the
+diagonal.
 
 The fraction of the neutrons born from each delayed group is also compared
 with its expected value to within four standard deviations, using an analog

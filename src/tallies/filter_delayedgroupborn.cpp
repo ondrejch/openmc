@@ -47,8 +47,8 @@ void DelayedGroupBornFilter::get_all_bins(
   const Particle& p, TallyEstimator estimator, FilterMatch& match) const
 {
   // The birth delayed group is set when the particle is started from its
-  // source site and does not change along the history. p.delayed_group() is
-  // not used because multigroup fission site creation overwrites it.
+  // source site and does not change along the history. It equals
+  // p.delayed_group(), which is set from the same site.
   auto search = map_.find(p.delayed_group_born());
   if (search != map_.end()) {
     match.bins_.push_back(search->second);

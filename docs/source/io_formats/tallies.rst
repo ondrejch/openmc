@@ -322,10 +322,11 @@ should be set to:
   A list of distinct birth delayed groups of the scoring particle, each between
   0 and the maximum number of delayed groups (8). The particle is binned by the
   delayed group of the source site it was started from: 0 for a neutron born
-  prompt, or for a particle started from a site that is not a fission site
-  (an external source particle, a secondary particle, or a particle created by
-  splitting), and :math:`g \ge 1` for a delayed neutron emitted by a precursor
-  of delayed group :math:`g` (see :ref:`usersguide_delayed_group_born`). For
+  prompt or for an external source particle, and :math:`g \ge 1` for a delayed
+  neutron emitted by a precursor of delayed group :math:`g`. A neutron produced
+  by an :math:`(n,xn)` reaction or by splitting keeps the delayed group of the
+  neutron that produced it, and other secondary particles count as born prompt
+  (see :ref:`usersguide_delayed_group_born`). For
   instance, to separate prompt-born neutrons from the delayed neutrons of each
   of the 6 delayed groups in the ENDF/B-VII.1 library the filter is specified
   as:
@@ -346,7 +347,9 @@ should be set to:
   ``lifetimemoment`` filters do not use the ``bins`` entry. Instead they use
   ``order``, a non-negative integer :math:`N`, and have :math:`N + 1` bins.
   Bin :math:`n` multiplies the score by :math:`\tau^n`, where :math:`\tau` is
-  the time in seconds since the particle was started from its source site
+  the time in seconds since the particle was started from its source site,
+  except that a neutron produced by an :math:`(n,xn)` reaction or by
+  weight-window splitting continues the clock of the neutron that produced it
   (see :ref:`usersguide_lifetime_moments`). For example, the zeroth, first,
   and second moments are obtained with:
 

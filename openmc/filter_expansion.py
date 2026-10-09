@@ -142,21 +142,22 @@ class LifetimeMomentFilter(ExpansionFilter):
 
     This filter multiplies scores by :math:`\tau^n` for each order :math:`n =
     0, 1, \ldots, N`, where :math:`\tau` is the time in seconds since the
-    particle was started from its source site. In an eigenvalue calculation the
-    source site of a neutron is the fission site that produced it, so combined
-    with a fission production score such as ``nu-fission``,
-    ``prompt-nu-fission``, or ``delayed-nu-fission``, the filter gives the
-    moments of the time from the birth of a neutron to the fission neutrons it
-    produces. The bin of order :math:`n` has the units of the score multiplied
-    by :math:`\mathrm{s}^n`; the bin of order zero equals the score itself.
+    particle was started from its source site, except that a neutron produced
+    by an (n,xn) reaction or by weight-window splitting continues the clock of
+    the neutron that produced it. In an eigenvalue calculation the source site
+    of a neutron is the fission site that produced it, so combined with a
+    fission production score such as ``nu-fission``, ``prompt-nu-fission``, or
+    ``delayed-nu-fission``, the filter gives the moments of the time from the
+    birth of a neutron to the fission neutrons it produces. The bin of order
+    :math:`n` has the units of the score multiplied by :math:`\mathrm{s}^n`;
+    the bin of order zero equals the score itself.
 
-    The time since birth is not carried over to secondary or split particles
-    that continue a history: the extra neutrons of (n,xn) reactions and
-    particles created by weight-window splitting restart from zero at the
-    collision or split that created them. This is a limitation, shared with
-    :class:`MeshBornFilter` and the IFP lifetime, that biases the moments of
-    order one and higher low when such reactions or weight windows are
-    present; see :ref:`usersguide_lifetime_moments`.
+    Fission neutrons, external source particles, and particles other than
+    neutrons start from zero, so an (n,xn) or split neutron carries the time
+    since the birth of the source or fission neutron that started its chain.
+    The birth position and cell used by :class:`MeshBornFilter` and
+    :class:`CellBornFilter` still restart at the collision or split that
+    created the neutron; see :ref:`usersguide_lifetime_moments`.
 
     Because the filter weight changes along a track, a tally with this filter
     uses a collision estimator unless an analog estimator is requested or

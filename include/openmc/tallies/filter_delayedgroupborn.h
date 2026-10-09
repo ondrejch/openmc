@@ -15,16 +15,16 @@ namespace openmc {
 //!
 //! The bin of an event is given by Particle::delayed_group_born(), the delayed
 //! group of the source site that the particle was started from: 0 for a prompt
-//! fission neutron and for any site that is not a fission site, and g = 1, ...,
+//! fission neutron and for an external source particle, and g = 1, ...,
 //! MAX_DELAYED_GROUPS for a delayed neutron emitted by a precursor of group g.
-//! Particle::delayed_group() is not used because multigroup fission site
-//! creation overwrites it. The value is constant along a history, so the
-//! filter works with any estimator. Secondary particles, such as the extra
-//! neutrons of (n,xn) reactions, and particles created by splitting are
-//! started from sites that carry group 0, so they count as prompt-born; the
-//! birth position used by MeshBornFilter has the same limitation. Unlike
-//! DelayedGroupFilter, which bins the fission neutrons produced in an event,
-//! this filter bins the event itself and needs no special scoring.
+//! The extra neutrons of (n,xn) reactions and neutrons created by splitting
+//! are started from sites that carry the delayed group of the neutron that
+//! produced them, while other secondary particles, such as photons, count as
+//! prompt-born. The value is set together with Particle::delayed_group() from
+//! the same site and is constant along a history, so the filter works with
+//! any estimator. Unlike DelayedGroupFilter, which bins the fission neutrons
+//! produced in an event, this filter bins the event itself and needs no
+//! special scoring.
 //==============================================================================
 
 class DelayedGroupBornFilter : public Filter {

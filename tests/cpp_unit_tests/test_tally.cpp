@@ -214,8 +214,9 @@ TEST_CASE("Delayed group born filter bins by the birth delayed group")
   REQUIRE(filter->groups() == groups);
   REQUIRE(filter->n_bins() == 3);
 
-  // The bin is given by the birth delayed group, not by delayed_group(), which
-  // multigroup fission site creation overwrites
+  // The bin is given by the birth delayed group member. from_source() sets it
+  // and delayed_group() from the same site; they differ here only to show
+  // which one the filter reads.
   Particle p;
   p.delayed_group_born() = 2;
   p.delayed_group() = 3;
