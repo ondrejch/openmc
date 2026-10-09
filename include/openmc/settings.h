@@ -55,6 +55,11 @@ namespace settings {
 extern int birth_mesh_id;             //!< ID of the <birth_mesh> mesh
 extern const RegularMesh* birth_mesh; //!< Mesh used to tag fission sites
 
+// Whether the neutrons banked by Particle::create_secondary() and
+// Particle::split() keep the birth position and cell of the neutron that
+// produced them (<secondary_birth_inheritance>; see SourceSite::r_born)
+extern bool secondary_birth_inheritance;
+
 // Boolean flags
 extern bool assume_separate;      //!< assume tallies are spatially separate?
 extern bool check_overlaps;       //!< check overlaps in geometry?

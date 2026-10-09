@@ -98,13 +98,17 @@ its precursor.
    produced them: their :math:`\tau` is not reset at the collision or split
    that created them. Fission neutrons, external source particles, and
    particles other than neutrons, such as photons produced by neutron
-   reactions or created by splitting, start from :math:`\tau = 0`. The birth
-   position and birth cell used by :class:`openmc.MeshBornFilter` and
-   :class:`openmc.CellBornFilter` still restart at the collision or split, so
-   in a tally that combines either of these filters with this one, an
-   :math:`(n,xn)` or split neutron is binned by the position or cell of that
-   collision or split, while its :math:`\tau` continues the clock of the
-   neutron that produced it.
+   reactions or created by splitting, start from :math:`\tau = 0`. By
+   default, the birth position and birth cell used by
+   :class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter` still
+   restart at the collision or split, so in a tally that combines either of
+   these filters with this one, an :math:`(n,xn)` or split neutron is binned by
+   the position or cell of that collision or split, while its :math:`\tau`
+   continues the clock of the neutron that produced it. With
+   :attr:`openmc.Settings.secondary_birth_inheritance` set to True, such a
+   neutron also keeps the birth position and birth cell of the neutron that
+   produced it, so that all of these filters refer to the birth of the
+   source or fission neutron that started its chain.
 
 Because the filter weight changes along a track, a tally with this filter uses
 a collision estimator unless an analog estimator is requested or required by
@@ -191,7 +195,9 @@ data, add up to the tally without the filter.
    bin of that neutron. Other secondary particles, such as photons produced by
    neutron reactions, count as born prompt. The birth position and birth cell
    used by :class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter`
-   still restart at the collision or split. A fixed-source calculation that
+   restart at the collision or split, unless
+   :attr:`openmc.Settings.secondary_birth_inheritance` is set to True, in which
+   case they are also kept. A fixed-source calculation that
    starts from a source file of fission sites, or that transports fission
    neutrons, uses the delayed groups of those sites.
 

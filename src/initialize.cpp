@@ -173,7 +173,7 @@ void initialize_mpi(MPI_Comm intracomm)
 
   // Create bank datatype
   SourceSite b;
-  MPI_Aint disp[17];
+  MPI_Aint disp[20];
   MPI_Get_address(&b.r, &disp[0]);
   MPI_Get_address(&b.u, &disp[1]);
   MPI_Get_address(&b.E, &disp[2]);
@@ -191,12 +191,15 @@ void initialize_mpi(MPI_Comm intracomm)
   MPI_Get_address(&b.n_collision, &disp[14]);
   MPI_Get_address(&b.birth_mesh_bin, &disp[15]);
   MPI_Get_address(&b.lifetime, &disp[16]);
-  for (int i = 16; i >= 0; --i) {
+  MPI_Get_address(&b.r_born, &disp[17]);
+  MPI_Get_address(&b.cell_born, &disp[18]);
+  MPI_Get_address(&b.born_inherited, &disp[19]);
+  for (int i = 19; i >= 0; --i) {
     disp[i] -= disp[0];
   }
 
   // Block counts for each field
-  int blocks[] = {3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+  int blocks[] = {3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 1, 1};
 
   // Types for each field
   MPI_Datatype types[] = {
@@ -216,10 +219,13 @@ void initialize_mpi(MPI_Comm intracomm)
     MPI_INT64_T, // n_split
     MPI_INT,     // n_collision
     MPI_INT,     // birth_mesh_bin
-    MPI_DOUBLE   // lifetime
+    MPI_DOUBLE,  // lifetime
+    MPI_DOUBLE,  // r_born (3 doubles)
+    MPI_INT,     // cell_born
+    MPI_INT      // born_inherited
   };
 
-  MPI_Type_create_struct(17, blocks, disp, types, &mpi::source_site);
+  MPI_Type_create_struct(20, blocks, disp, types, &mpi::source_site);
   MPI_Type_commit(&mpi::source_site);
 
   CollisionTrackSite bc;

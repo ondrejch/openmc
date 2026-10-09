@@ -63,12 +63,22 @@ struct SourceSite {
   // position is outside the mesh. The birth position is where the neutron was
   // started from a site: its fission site for a neutron from the source bank,
   // but the collision point for (n,xn) secondaries and the split point for
-  // particles created by splitting. This is the same notion of birth as
-  // MeshBornFilter uses. -1 for any other site. Not part of the "source_bank"
-  // compound type; written as the separate "birth_mesh_bin" dataset of
-  // eigenvalue source banks.
+  // particles created by splitting, unless <secondary_birth_inheritance> is on
+  // (see r_born below). This is the same notion of birth as MeshBornFilter
+  // uses. -1 for any other site. Not part of the "source_bank" compound type;
+  // written as the separate "birth_mesh_bin" dataset of eigenvalue source
+  // banks.
   int birth_mesh_bin {-1};
   double lifetime {0.0}; //!< time since birth of the neutron's generation [s]
+
+  // Birth position and cell of the neutron that banked the site, for a
+  // neutron banked by Particle::create_secondary() or Particle::split() while
+  // <secondary_birth_inheritance> is on. born_inherited is 1 for such a site
+  // and 0 for every other site, which leaves r_born and cell_born unused. Not
+  // written to files.
+  Position r_born;
+  int cell_born {C_NONE};
+  int born_inherited {0};
 };
 
 struct CollisionTrackSite {

@@ -243,6 +243,24 @@ def test_birth_mesh(run_in_tmpdir):
         openmc.Settings.from_xml_element(elem)
 
 
+def test_secondary_birth_inheritance(run_in_tmpdir):
+    s = openmc.Settings()
+    assert s.secondary_birth_inheritance is None
+    with pytest.raises(TypeError):
+        s.secondary_birth_inheritance = 1
+
+    # No element is written unless the attribute is set
+    assert s.to_xml_element().find('secondary_birth_inheritance') is None
+
+    for value in (True, False):
+        s.secondary_birth_inheritance = value
+        s.export_to_xml()
+        root = openmc.Settings.from_xml().to_xml_element()
+        assert root.find('secondary_birth_inheritance').text == \
+            str(value).lower()
+        assert openmc.Settings.from_xml().secondary_birth_inheritance is value
+
+
 def test_properties_file_load(tmp_path, mpi_intracomm):
     model = openmc.examples.pwr_assembly()
 

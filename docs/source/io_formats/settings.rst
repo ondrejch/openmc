@@ -764,6 +764,30 @@ pseudo-random number generator.
 
   *Default*: 1
 
+.. _secondary_birth_inheritance:
+
+-----------------------------------------
+``<secondary_birth_inheritance>`` Element
+-----------------------------------------
+
+The ``<secondary_birth_inheritance>`` element indicates whether a neutron
+produced by an :math:`(n,xn)` reaction or by weight-window splitting keeps the
+birth position and birth cell of the neutron that produced it. These are used
+by :class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter` and, in an
+eigenvalue calculation with a ``<birth_mesh>`` element, by the tags of the
+fission sites the neutron produces. Such a neutron always keeps the time since
+birth and the delayed group of the neutron that produced it. When this element
+is true, its birth position and cell are kept as well, so that every birth
+filter refers to the birth of the source or fission neutron that started its
+chain. When it is false, they are those of the collision or split that created
+the neutron. Fission neutrons, external source particles, and particles other
+than neutrons never inherit them. A neutron split before its first cell search,
+at the start of its history, passes no birth cell; the split neutron then
+determines it at the same position. The setting is recorded in the
+``secondary_birth_inheritance`` attribute of state point files.
+
+  *Default*: false
+
 -----------------------------------
 ``<shared_secondary_bank>`` Element
 -----------------------------------
@@ -1664,11 +1688,14 @@ fission site, where it was emitted. Secondary neutrons, such as the additional
 neutrons of :math:`(n,xn)` reactions, are started at the collision that
 produced them, and particles created by weight-window splitting at the point of
 the split, so the fission sites that they produce are tagged with the bin of
-that position rather than with the bin of the source site of the history. This
-is the same notion of birth as used by :class:`openmc.MeshBornFilter`, so that
-the tags are consistent with tallies using this filter. The time since birth
-used by :class:`openmc.LifetimeMomentFilter` does not restart there: such a
-neutron continues the clock of the neutron that produced it.
+that position rather than with the bin of the source site of the history,
+unless the :ref:`secondary_birth_inheritance` element is set to true, in which
+case such a neutron keeps the birth position of the neutron that produced it.
+This is the same notion of birth as used by :class:`openmc.MeshBornFilter`, so
+that the tags are consistent with tallies using this filter. The time since
+birth used by :class:`openmc.LifetimeMomentFilter` does not restart at the
+collision or split: such a neutron continues the clock of the neutron that
+produced it.
 
 The tags are 0-based bin indices numbered in the same order as the bins of a
 :class:`openmc.MeshFilter` on the mesh: for a mesh with :math:`n_x \times n_y
