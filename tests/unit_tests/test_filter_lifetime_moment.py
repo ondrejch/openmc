@@ -193,7 +193,8 @@ def test_lifetime_moment_filter_lib_runtime_tally(one_group_model):
         xml_tally = openmc.lib.tallies[7]
         assert xml_tally.estimator == 'collision'
         assert runtime.num_realizations == xml_tally.num_realizations > 0
-        np.testing.assert_allclose(runtime.mean, xml_tally.mean, rtol=1e-12, atol=0.0)
+        np.testing.assert_allclose(runtime.mean, xml_tally.mean, rtol=1e-12,
+                                   atol=0.0)
         assert np.all(runtime.mean > 0.0)
     finally:
         one_group_model.finalize_lib()

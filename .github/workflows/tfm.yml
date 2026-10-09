@@ -91,6 +91,9 @@ jobs:
           pytest -v \
             tests/unit_tests/test_filter_delayedgroupborn.py \
             tests/unit_tests/test_filter_lifetime_moment.py \
+            tests/unit_tests/test_ifp_n2n_lifetime.py \
+            tests/unit_tests/test_ifp_weight_windows.py \
+            tests/unit_tests/test_secondary_delayed_group.py \
             tests/unit_tests/test_settings.py \
             tests/unit_tests/test_statepoint.py
 
@@ -99,4 +102,5 @@ jobs:
           pytest -v \
             tests/regression_tests/birth_mesh \
             tests/regression_tests/delayed_group_born \
-            tests/regression_tests/lifetime_moment
+            tests/regression_tests/lifetime_moment \
+            tests/regression_tests/secondary_birth_inheritance
