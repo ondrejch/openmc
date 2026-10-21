@@ -471,9 +471,12 @@ bool Tally::has_filter(FilterType filter_type) const
 
 void Tally::set_filters(span<Filter*> filters)
 {
-  // Clear old data.
+  // Clear old data, including the indices of special filters, which
+  // add_filter() sets again if the new filters include them
   filters_.clear();
   strides_.clear();
+  energyout_filter_ = C_NONE;
+  delayedgroup_filter_ = C_NONE;
 
   // Copy in the given filter indices.
   auto n = filters.size();
