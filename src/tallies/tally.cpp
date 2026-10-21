@@ -156,7 +156,8 @@ Tally::Tally(pugi::xml_node node)
     if (pf)
       particle_filter_index = i_filter;
 
-    // Change the tally estimator if a filter demands it
+    // Change the tally estimator if a filter demands it. Keep these rules in
+    // sync with Tally::check_estimator().
     FilterType filt_type = f->type();
     if (filt_type == FilterType::ENERGY_OUT ||
         filt_type == FilterType::LEGENDRE) {
@@ -169,7 +170,13 @@ Tally::Tally(pugi::xml_node node)
     } else if (filt_type == FilterType::SPATIAL_LEGENDRE ||
                filt_type == FilterType::ZERNIKE ||
                filt_type == FilterType::ZERNIKE_RADIAL) {
-      estimator_ = TallyEstimator::COLLISION;
+      // The weight of these filters depends on the position, which varies
+      // along a track. Only the default track-length estimator is replaced,
+      // so that an analog estimator required by another filter is kept
+      // whatever the order of the filters.
+      if (estimator_ == TallyEstimator::TRACKLENGTH) {
+        estimator_ = TallyEstimator::COLLISION;
+      }
     } else if (filt_type == FilterType::PARTICLE_PRODUCTION) {
       estimator_ = TallyEstimator::ANALOG;
     } else if (filt_type == FilterType::REACTION) {
@@ -824,6 +831,57 @@ void Tally::init_triggers(pugi::xml_node node)
       }
     }
   }
+}
+
+void Tally::check_estimator()
+{
+  // Only a track-length estimator is replaced, and only for a volume tally:
+  // surface, mesh surface, and pulse-height tallies do not use the estimator
+  if (type_ != TallyType::VOLUME || estimator_ != TallyEstimator::TRACKLENGTH)
+    return;
+
+  // Choose the estimator with the rules of the constructor: an analog
+  // estimator if a filter requires one, and otherwise a collision estimator if
+  // a filter cannot be used with a track-length estimator. Keep these rules in
+  // sync with the constructor.
+  const Filter* analog_filter = nullptr;
+  const Filter* collision_filter = nullptr;
+  for (auto i_filt : filters_) {
+    const auto* filt = model::tally_filters[i_filt].get();
+    switch (filt->type()) {
+    case FilterType::ENERGY_OUT:
+    case FilterType::LEGENDRE:
+    case FilterType::PARTICLE_PRODUCTION:
+      if (!analog_filter)
+        analog_filter = filt;
+      break;
+    case FilterType::SPHERICAL_HARMONICS:
+      if (!analog_filter &&
+          dynamic_cast<const SphericalHarmonicsFilter*>(filt)->cosine() ==
+            SphericalHarmonicsCosine::scatter)
+        analog_filter = filt;
+      break;
+    case FilterType::SPATIAL_LEGENDRE:
+    case FilterType::ZERNIKE:
+    case FilterType::ZERNIKE_RADIAL:
+    case FilterType::REACTION:
+      if (!collision_filter)
+        collision_filter = filt;
+      break;
+    default:
+      break;
+    }
+  }
+
+  const Filter* filt = analog_filter ? analog_filter : collision_filter;
+  if (!filt)
+    return;
+
+  estimator_ =
+    analog_filter ? TallyEstimator::ANALOG : TallyEstimator::COLLISION;
+  warning(fmt::format("Tally {} cannot use a track-length estimator with its "
+                      "{} filter. {} estimator is used instead.",
+    id_, filt->type_str(), analog_filter ? "An analog" : "A collision"));
 }
 
 void Tally::init_results()

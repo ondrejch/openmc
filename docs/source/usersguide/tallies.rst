@@ -364,6 +364,22 @@ The following tables show all valid scores:
     |                      |probability (IFP) method.                          |
     +----------------------+---------------------------------------------------+
 
+Each tally is scored with an analog, a collision, or a track-length estimator
+(see :ref:`methods_tallies`), which is chosen from its filters and scores. A
+tally with an :class:`openmc.EnergyoutFilter`, a :class:`openmc.LegendreFilter`,
+a :class:`openmc.ParticleProductionFilter`, or a
+:class:`openmc.SphericalHarmonicsFilter` whose
+:attr:`~openmc.SphericalHarmonicsFilter.cosine` is ``'scatter'`` uses an analog
+estimator; otherwise, a tally with a :class:`openmc.SpatialLegendreFilter`, a
+:class:`openmc.ZernikeFilter`, a :class:`openmc.ZernikeRadialFilter`, or a
+:class:`openmc.ReactionFilter` uses a collision estimator, whatever the order of
+the filters. Some scores then choose an estimator of their own, and
+:attr:`Tally.estimator` can request one. A volume tally created at run time
+through :mod:`openmc.lib` gets its estimator from the same filter rules when the
+simulation is initialized: if a filter cannot be used with its track-length
+estimator, the default or one set explicitly, that estimator is replaced, with a
+warning. An analog or a collision estimator set at run time is kept.
+
 .. _usersguide_virtual_material:
 
 -----------------

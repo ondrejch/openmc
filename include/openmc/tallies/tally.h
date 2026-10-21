@@ -114,6 +114,18 @@ public:
 
   void init_triggers(pugi::xml_node node);
 
+  //! Replace the track-length estimator of a volume tally, with a warning, if
+  //! a filter of the tally cannot be used with it
+  //!
+  //! A tally read from tallies.xml gets its estimator from its filters and
+  //! scores when it is constructed, whereas a tally created at run time
+  //! (e.g., through openmc.lib) keeps the estimator that it was given, the
+  //! track-length one by default. The replacement follows the filter rules of
+  //! the constructor: an analog estimator if a filter requires one, and a
+  //! collision estimator otherwise. Analog and collision estimators are kept.
+  //! This is called when a simulation is initialized.
+  void check_estimator();
+
   void init_results();
 
   void reset();
