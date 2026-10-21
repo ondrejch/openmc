@@ -585,6 +585,8 @@ void Tally::set_scores(const vector<std::string>& scores)
     // Determine integer code for score
     int score = reaction_tally_mt(score_str);
 
+    // The estimator rules of this switch for volume tallies are repeated in
+    // Tally::check_estimator(); keep them in sync.
     switch (score) {
     case SCORE_FLUX:
       if (!nuclides_.empty())
@@ -843,17 +845,24 @@ void Tally::check_estimator()
   if (type_ != TallyType::VOLUME || estimator_ != TallyEstimator::TRACKLENGTH)
     return;
 
-  // Choose the estimator with the rules of the constructor: an analog
-  // estimator if a filter requires one, and otherwise a collision estimator if
-  // a filter cannot be used with a track-length estimator. Keep these rules in
-  // sync with the constructor.
+  // Choose the estimator that tallies.xml gives the same filters and scores.
+  // First the filter rules of the constructor: an analog estimator if a filter
+  // requires one, and otherwise a collision estimator if a filter cannot be
+  // used with a track-length estimator. Keep these rules in sync with the
+  // constructor.
   const Filter* analog_filter = nullptr;
   const Filter* collision_filter = nullptr;
+  bool legendre_present = false;
+  bool neutron_only = false;
   for (auto i_filt : filters_) {
     const auto* filt = model::tally_filters[i_filt].get();
     switch (filt->type()) {
-    case FilterType::ENERGY_OUT:
     case FilterType::LEGENDRE:
+      legendre_present = true;
+      if (!analog_filter)
+        analog_filter = filt;
+      break;
+    case FilterType::ENERGY_OUT:
     case FilterType::PARTICLE_PRODUCTION:
       if (!analog_filter)
         analog_filter = filt;
@@ -871,20 +880,77 @@ void Tally::check_estimator()
       if (!collision_filter)
         collision_filter = filt;
       break;
+    case FilterType::PARTICLE: {
+      const auto& particles =
+        dynamic_cast<const ParticleFilter*>(filt)->particles();
+      if (particles.size() == 1 && particles[0].is_neutron())
+        neutron_only = true;
+      break;
+    }
     default:
       break;
     }
   }
 
-  const Filter* filt = analog_filter ? analog_filter : collision_filter;
-  if (!filt)
+  auto estimator = TallyEstimator::TRACKLENGTH;
+  std::string decider; // the filter or score that chose the estimator
+  if (analog_filter) {
+    estimator = TallyEstimator::ANALOG;
+    decider = analog_filter->type_str() + " filter";
+  } else if (collision_filter) {
+    estimator = TallyEstimator::COLLISION;
+    decider = collision_filter->type_str() + " filter";
+  }
+
+  // Then the estimator rules of set_scores(), in the order of the scores, so
+  // that the last rule that applies decides. A score is named as the one that
+  // chose the estimator if its rule changes the estimator or if nothing has
+  // chosen one yet. Keep these rules in sync with set_scores().
+  auto choose = [&](TallyEstimator chosen, int score) {
+    if (chosen != estimator || decider.empty()) {
+      estimator = chosen;
+      decider = reaction_name(score) + " score";
+    }
+  };
+  bool energyout_present = energyout_filter_ != C_NONE;
+  for (auto score : scores_) {
+    switch (score) {
+    case SCORE_SCATTER:
+      if (legendre_present || energyout_present)
+        choose(TallyEstimator::ANALOG, score);
+      break;
+    case SCORE_NU_FISSION:
+    case SCORE_DELAYED_NU_FISSION:
+    case SCORE_PROMPT_NU_FISSION:
+      if (energyout_present)
+        choose(TallyEstimator::ANALOG, score);
+      break;
+    case SCORE_NU_SCATTER:
+      if (settings::run_CE || energyout_present || legendre_present)
+        choose(TallyEstimator::ANALOG, score);
+      break;
+    case HEATING:
+      if (settings::photon_transport && !neutron_only)
+        choose(TallyEstimator::COLLISION, score);
+      break;
+    case SCORE_IFP_TIME_NUM:
+    case SCORE_IFP_BETA_NUM:
+    case SCORE_IFP_DENOM:
+      choose(TallyEstimator::COLLISION, score);
+      break;
+    default:
+      break;
+    }
+  }
+
+  if (estimator == TallyEstimator::TRACKLENGTH)
     return;
 
-  estimator_ =
-    analog_filter ? TallyEstimator::ANALOG : TallyEstimator::COLLISION;
+  estimator_ = estimator;
   warning(fmt::format("Tally {} cannot use a track-length estimator with its "
-                      "{} filter. {} estimator is used instead.",
-    id_, filt->type_str(), analog_filter ? "An analog" : "A collision"));
+                      "{}. {} estimator is used instead.",
+    id_, decider,
+    estimator == TallyEstimator::ANALOG ? "An analog" : "A collision"));
 }
 
 void Tally::init_results()

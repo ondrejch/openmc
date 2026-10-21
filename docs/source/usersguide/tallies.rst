@@ -373,12 +373,21 @@ a :class:`openmc.ParticleProductionFilter`, or a
 estimator; otherwise, a tally with a :class:`openmc.SpatialLegendreFilter`, a
 :class:`openmc.ZernikeFilter`, a :class:`openmc.ZernikeRadialFilter`, or a
 :class:`openmc.ReactionFilter` uses a collision estimator, whatever the order of
-the filters. Some scores then choose an estimator of their own, and
-:attr:`Tally.estimator` can request one. A volume tally created at run time
-through :mod:`openmc.lib` gets its estimator from the same filter rules when the
-simulation is initialized: if a filter cannot be used with its track-length
-estimator, the default or one set explicitly, that estimator is replaced, with a
-warning. An analog or a collision estimator set at run time is kept.
+the filters. The scores are then considered in their order, and each rule that
+applies replaces the estimator chosen before it: ``scatter`` with a
+:class:`openmc.LegendreFilter`; ``scatter``, ``nu-fission``,
+``delayed-nu-fission``, and ``prompt-nu-fission`` with an
+:class:`openmc.EnergyoutFilter`; and ``nu-scatter`` in continuous-energy mode,
+or in multigroup mode with one of these two filters, use an analog estimator,
+while ``heating`` with photon transport, unless a
+:class:`openmc.ParticleFilter` restricts the tally to neutrons, and
+``ifp-time-numerator``, ``ifp-beta-numerator``, and ``ifp-denominator`` use a
+collision estimator. :attr:`Tally.estimator` can request another estimator. A
+volume tally created at run time through :mod:`openmc.lib` gets its estimator
+from the same rules when the simulation is initialized: if its filters or scores
+cannot be used with its track-length estimator, the default or one set
+explicitly, that estimator is replaced, with a warning. An analog or a collision
+estimator set at run time is kept.
 
 .. _usersguide_virtual_material:
 

@@ -180,10 +180,9 @@ class Tally(_FortranObjectWithID):
     estimator: str
         Estimator type of tally (analog, tracklength, collision). When the
         simulation is initialized, a track-length estimator of a volume tally
-        is replaced, with a warning, if a filter of the tally cannot be used
-        with it: by an analog estimator if a filter requires one, and by a
-        collision estimator otherwise. Analog and collision estimators are
-        kept.
+        is replaced, with a warning, by the estimator that tallies.xml gives
+        the same filters and scores if that is an analog or a collision
+        estimator. Analog and collision estimators are kept.
     filters : list
         List of tally filters
     mean : numpy.ndarray
