@@ -382,12 +382,18 @@ or in multigroup mode with one of these two filters, use an analog estimator,
 while ``heating`` with photon transport, unless a
 :class:`openmc.ParticleFilter` restricts the tally to neutrons, and
 ``ifp-time-numerator``, ``ifp-beta-numerator``, and ``ifp-denominator`` use a
-collision estimator. :attr:`Tally.estimator` can request another estimator. A
-volume tally created at run time through :mod:`openmc.lib` gets its estimator
-from the same rules when the simulation is initialized: if its filters or scores
-cannot be used with its track-length estimator, the default or one set
-explicitly, that estimator is replaced, with a warning. An analog or a collision
-estimator set at run time is kept.
+collision estimator. :attr:`Tally.estimator` can request another estimator, but
+reading ``tallies.xml`` fails for a collision estimator where these rules give
+an analog one and for a track-length estimator where they give an analog or a
+collision one, for example a collision estimator for a tally with a
+:class:`openmc.LegendreFilter` and a :class:`openmc.SpatialLegendreFilter`, in
+either order. A volume tally created at run time through :mod:`openmc.lib` gets
+its estimator from the same rules when the simulation is initialized: if its
+filters or scores cannot be used with its track-length estimator, the default or
+one set explicitly, that estimator is replaced, with a warning. An analog or a
+collision estimator set at run time is kept, and an estimator set after the
+simulation is initialized, for example between
+:func:`openmc.lib.simulation_init` and :func:`openmc.lib.run`, is not checked.
 
 .. _usersguide_virtual_material:
 
