@@ -746,6 +746,8 @@ TEST_CASE("Run-time tallies get the estimator of tallies.xml from scores")
   auto* photon = make_particle_filter({ParticleType::photon()});
   auto* neutron_photon =
     make_particle_filter({ParticleType::neutron(), ParticleType::photon()});
+  auto* photon_neutron =
+    make_particle_filter({ParticleType::photon(), ParticleType::neutron()});
 
   using TE = TallyEstimator;
   using TM = TransportMode;
@@ -817,6 +819,8 @@ TEST_CASE("Run-time tallies get the estimator of tallies.xml from scores")
       "heating score", TE::COLLISION, TE::COLLISION},
     {TM::PHOTON, {energyout, photon}, {"heating"}, TE::COLLISION,
       "heating score", TE::COLLISION, TE::COLLISION},
+    {TM::PHOTON, {photon_neutron}, {"heating"}, TE::COLLISION, "heating score",
+      TE::COLLISION, TE::COLLISION},
     {TM::PHOTON, {neutron}, {"heating"}, TE::TRACKLENGTH, "", TE::TRACKLENGTH,
       TE::COLLISION},
     {TM::PHOTON, {photon, neutron}, {"heating"}, TE::TRACKLENGTH, "",
