@@ -825,6 +825,8 @@ TEST_CASE("Run-time tallies get the estimator of tallies.xml from scores")
       TE::COLLISION},
     {TM::PHOTON, {photon, neutron}, {"heating"}, TE::TRACKLENGTH, "",
       TE::TRACKLENGTH, TE::COLLISION},
+    {TM::PHOTON, {neutron, neutron_photon}, {"heating"}, TE::TRACKLENGTH, "",
+      TE::TRACKLENGTH, TE::COLLISION},
     {TM::PHOTON, {energyout, photon, neutron}, {"heating"}, TE::ANALOG,
       "energyout filter", TE::TRACKLENGTH, TE::COLLISION},
     // No rule applies
