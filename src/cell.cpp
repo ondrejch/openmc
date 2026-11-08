@@ -951,7 +951,7 @@ std::pair<double, int32_t> Region::distance(
   Position r, Direction u, int32_t on_surface) const
 {
   if (simple_) {
-    return distance_to_nearest_surface(r, u, on_surface, false);
+    return distance_to_nearest_surface(r, u, on_surface, false, false, false);
   } else {
     return distance_complex(r, u, on_surface);
   }
@@ -960,7 +960,8 @@ std::pair<double, int32_t> Region::distance(
 //==============================================================================
 
 std::pair<double, int32_t> Region::distance_to_nearest_surface(Position r,
-  Direction u, int32_t on_surface, bool ignore_coincident_surfaces) const
+  Direction u, int32_t on_surface, bool ignore_coincident_surfaces,
+  bool keep_boundary, bool in_region) const
 {
   double min_dist {INFTY};
   int32_t i_surf {std::numeric_limits<int32_t>::max()};
@@ -978,9 +979,20 @@ std::pair<double, int32_t> Region::distance_to_nearest_surface(Position r,
     // Different surface definitions can represent the same geometric surface.
     // When the ray is already known to be on a surface, ignore intersections
     // with other surfaces at the same location to avoid repeatedly crossing
-    // between them due to roundoff.
-    if (ignore_coincident_surfaces && d < FP_COINCIDENT)
-      continue;
+    // between them due to roundoff. If requested, keep such an intersection
+    // when crossing it changes the region membership since it is then a true
+    // boundary, e.g., where several surfaces meet.
+    if (ignore_coincident_surfaces && d < FP_COINCIDENT) {
+      if (!keep_boundary)
+        continue;
+      Position r_cross {r + d * u};
+      int32_t crossed {std::abs(token)};
+      if (u.dot(model::surfaces[crossed - 1]->normal(r_cross)) <= 0.0) {
+        crossed = -crossed;
+      }
+      if (contains_complex(r_cross, u, crossed) == in_region)
+        continue;
+    }
 
     // Check if this distance is the new minimum.
     if (d < min_dist) {
@@ -1003,8 +1015,11 @@ std::pair<double, int32_t> Region::distance_complex(
   double total_distance {0.0};
 
   while (true) {
-    auto [distance, i_surf] =
-      distance_to_nearest_surface(r, u, on_surface, on_surface != 0);
+    // Intersections within FP_COINCIDENT of the starting surface are ignored.
+    // After a virtual crossing, such an intersection that changes the region
+    // membership is the true boundary.
+    auto [distance, i_surf] = distance_to_nearest_surface(
+      r, u, on_surface, on_surface != 0, total_distance > 0.0, in_region);
     if (distance == INFTY) {
       return {INFTY, std::numeric_limits<int32_t>::max()};
     }

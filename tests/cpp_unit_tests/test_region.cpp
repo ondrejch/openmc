@@ -100,6 +100,67 @@ public:
   }
 };
 
+// Helper class for testing a true boundary within roundoff of a virtual
+// crossing. A cylinder, a sphere and a torus meet on one circle.
+class MeetingSurfacesFixture {
+public:
+  MeetingSurfacesFixture()
+  {
+    pugi::xml_document doc;
+
+    auto plane = doc.append_child("surface");
+    plane.append_attribute("id") = 1;
+    plane.append_attribute("type") = "plane";
+    plane.append_attribute("coeffs") = "0 -1.2246467991473532e-16 -1 0";
+    openmc::model::surfaces.push_back(
+      std::make_unique<openmc::SurfacePlane>(plane));
+    openmc::model::surface_map[1] = 0;
+
+    auto outer_cylinder = doc.append_child("surface");
+    outer_cylinder.append_attribute("id") = 2;
+    outer_cylinder.append_attribute("type") = "quadric";
+    outer_cylinder.append_attribute("coeffs") =
+      "1 1 1.4997597826618576e-32 0 -2.4492935982947064e-16 0 0 0 0 "
+      "-5425.7955999999995";
+    openmc::model::surfaces.push_back(
+      std::make_unique<openmc::SurfaceQuadric>(outer_cylinder));
+    openmc::model::surface_map[2] = 1;
+
+    auto sphere = doc.append_child("surface");
+    sphere.append_attribute("id") = 3;
+    sphere.append_attribute("type") = "sphere";
+    sphere.append_attribute("coeffs") =
+      "0 1.4986392655443575e-14 122.37318274850907 147.32";
+    openmc::model::surfaces.push_back(
+      std::make_unique<openmc::SurfaceSphere>(sphere));
+    openmc::model::surface_map[3] = 2;
+
+    auto inner_cylinder = doc.append_child("surface");
+    inner_cylinder.append_attribute("id") = 4;
+    inner_cylinder.append_attribute("type") = "quadric";
+    inner_cylinder.append_attribute("coeffs") =
+      "1 1 1.4997597826618576e-32 0 -2.4492935982947064e-16 0 0 0 0 "
+      "-4755.246845450428";
+    openmc::model::surfaces.push_back(
+      std::make_unique<openmc::SurfaceQuadric>(inner_cylinder));
+    openmc::model::surface_map[4] = 3;
+
+    auto torus = doc.append_child("surface");
+    torus.append_attribute("id") = 5;
+    torus.append_attribute("type") = "z-torus";
+    torus.append_attribute("coeffs") = "0 0 0 64.82079999999999 8.8392 8.8392";
+    openmc::model::surfaces.push_back(
+      std::make_unique<openmc::SurfaceZTorus>(torus));
+    openmc::model::surface_map[5] = 4;
+  }
+
+  ~MeetingSurfacesFixture()
+  {
+    openmc::model::surfaces.clear();
+    openmc::model::surface_map.clear();
+  }
+};
+
 } // anonymous namespace
 
 TEST_CASE("Test region simplification")
@@ -222,4 +283,22 @@ TEST_CASE("Ignore roundoff-scale virtual surface crossings")
 
   REQUIRE(distance == Catch::Approx(603.9161175466262));
   REQUIRE(surface == 1);
+}
+
+TEST_CASE("Find a true boundary within roundoff of a virtual crossing")
+{
+  MeetingSurfacesFixture fixture;
+
+  // The ray passes close to the circle where the inner cylinder, the sphere
+  // and the torus meet. Crossing the inner cylinder and then the torus is
+  // virtual, but the sphere exit about 2.6e-13 cm after the torus crossing is
+  // a true boundary even though it lies within FP_COINCIDENT of the ray
+  // position.
+  openmc::Region region("1 -2 ((-3 -4) | (-5 4))", 0);
+  auto [distance, surface] = region.distance(
+    {-58.611737850111304, 37.75461952261138, -6.016653145582692},
+    {0.6005417828370764, 0.36010250709830244, -0.7139157873645763}, 0);
+
+  REQUIRE(distance == Catch::Approx(2.5134641491391148));
+  REQUIRE(surface == 3);
 }

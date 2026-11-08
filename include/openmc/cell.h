@@ -121,8 +121,14 @@ private:
   bool contains_complex(Position r, Direction u, int32_t on_surface) const;
 
   //! Find the nearest intersection with any surface in the region expression.
+  //!
+  //! If ignore_coincident_surfaces is true, intersections closer than
+  //! FP_COINCIDENT are ignored. If keep_boundary is also true, such an
+  //! intersection is kept when crossing it changes the region membership from
+  //! in_region.
   std::pair<double, int32_t> distance_to_nearest_surface(Position r,
-    Direction u, int32_t on_surface, bool ignore_coincident_surfaces) const;
+    Direction u, int32_t on_surface, bool ignore_coincident_surfaces,
+    bool keep_boundary, bool in_region) const;
 
   //! Find the oncoming boundary of this cell for a complex cell.
   std::pair<double, int32_t> distance_complex(
