@@ -1,5 +1,6 @@
 """Tests for delayed photon families (Settings.delayed_photon_families)."""
 import math
+import os
 
 import h5py
 import lxml.etree as ET
@@ -12,6 +13,8 @@ from tests.regression_tests import config
 
 LAMBDA_1 = 69.31471805599453
 LAMBDA_2 = 0.6931471805599453
+# Production windows about the 10 MeV and 11 MeV lines of the families
+LINES = [9.999e6, 1.0001e7, 1.0999e7, 1.1001e7]
 
 
 def _family(**kwargs):
@@ -66,6 +69,29 @@ def test_family_rejects_value(name, value):
 def test_family_rejects_type(name, value):
     with pytest.raises(TypeError):
         _family(**{name: value})
+
+
+def test_family_rejects_bare_string():
+    # A bare str is an iterable of str: it would split into characters
+    with pytest.raises(TypeError, match='not a str'):
+        _family(nuclides='U235')
+    family = _family()
+    with pytest.raises(TypeError, match='not a str'):
+        family.nuclides = 'U235'
+    assert family.nuclides == ['U235']
+    assert _family(nuclides=('U235',)).nuclides == ['U235']
+
+
+@pytest.mark.parametrize('nuclides', [
+    ['U235', 'U235'], ['U235', 'U238', 'U235'], ('U238', 'U235', 'U238'),
+])
+def test_family_rejects_duplicate_nuclide(nuclides):
+    with pytest.raises(ValueError, match='more than once'):
+        _family(nuclides=nuclides)
+    family = _family()
+    with pytest.raises(ValueError, match='more than once'):
+        family.nuclides = nuclides
+    assert family.nuclides == ['U235']
 
 
 def test_settings_rejects_other_types():
@@ -293,6 +319,26 @@ def test_executable_refusals(run_in_tmpdir, edit, message):
         _run(_model(), edit)
 
 
+@pytest.mark.parametrize('names', ['U235 U235', 'U235 U238 U235',
+                                   'U238 U235 U238'])
+def test_executable_refuses_duplicate_nuclide(run_in_tmpdir, names):
+    # Written past the Python check: the executable refuses a nuclide listed
+    # twice in one family instead of doubling its yield
+    with pytest.raises(RuntimeError, match='listed more than once'):
+        _run(_model('mixed'), _family_attr('nuclides', names))
+
+
+def test_executable_accepts_distinct_nuclides(run_in_tmpdir):
+    # The same nuclides, each once, run
+    model = _model('mixed')
+    model.tallies = [_production_tally(LINES[:2])]
+    _run(model, _family_attr('nuclides', 'U238 U235'))
+    with h5py.File('statepoint.1.h5', 'r') as sp:
+        names = sp['delayed_photon_families/nuclides'][()][0]
+    names = names.decode() if isinstance(names, bytes) else names
+    assert sorted(names.split()) == ['U235', 'U238']
+
+
 def test_executable_refuses_nonfissionable(run_in_tmpdir):
     model = _model('UO2')
     model.settings.delayed_photon_families = [_family(nuclides=['O16'])]
@@ -361,3 +407,144 @@ def test_statepoint_group(run_in_tmpdir, on):
     else:
         assert np.all(sum_ == 0.0)
     assert sum_[1] == 0.0
+
+
+# ----------------------------------------------------------------------------
+# Runs: the emission time, the energy importance weight and re-initialization
+
+
+def _fission_tally():
+    tally = openmc.Tally(name='fission')
+    tally.filters = [openmc.ParticleFilter(['neutron'])]
+    tally.nuclides = ['U235']
+    tally.scores = ['fission']
+    tally.estimator = 'collision'
+    return tally
+
+
+def _sums(path):
+    with openmc.StatePoint(path) as sp:
+        production = sp.get_tally(name='production').sum.ravel()
+        fission = sp.get_tally(name='fission').sum.ravel()[0]
+    return production, fission
+
+
+# Neutrons start at 10 s; the family decays within ~1e-12 s, so every delayed
+# photon is emitted just after 10 s on the parent's clock
+SOURCE_TIME = 10.0
+EMISSION_BINS = [0.0, SOURCE_TIME, SOURCE_TIME + 1.0e-3, 1.0e300]
+
+
+def _clock_model(time_photon):
+    model = _model()
+    settings = model.settings
+    settings.particles = 2000
+    settings.batches = 2
+    settings.source = openmc.IndependentSource(
+        space=openmc.stats.Point(),
+        energy=openmc.stats.Discrete([1.0e6], [1.0]),
+        time=openmc.stats.Discrete([SOURCE_TIME], [1.0]))
+    settings.cutoff = {'time_neutron': SOURCE_TIME + 1.0e-6,
+                       'time_photon': time_photon}
+    settings.delayed_photon_families = [_family(decay_constant=1.0e12)]
+
+    first_flight = openmc.Tally(name='first flight')
+    first_flight.filters = [
+        openmc.ParticleFilter(['photon']),
+        openmc.CollisionFilter([0]),
+        openmc.EnergyFilter(LINES[:2]),
+        openmc.TimeFilter(EMISSION_BINS),
+    ]
+    first_flight.scores = ['flux']
+    model.tallies = [_production_tally(LINES[:2]), _fission_tally(),
+                     first_flight]
+    return model
+
+
+def test_emission_time_on_parent_clock(run_in_tmpdir):
+    # The emission time is the parent's clock plus the sampled delay: every
+    # first-flight line photon lies in [10 s, 10 s + 1 ms), none before 10 s
+    _run(_clock_model(time_photon=20.0))
+    production, fission = _sums('statepoint.2.h5')
+    with openmc.StatePoint('statepoint.2.h5') as sp:
+        first_flight = sp.get_tally(name='first flight').sum.ravel()
+    assert fission > 0.0
+    assert abs(production[0]/fission - 1.0) <= 0.1
+    assert first_flight[0] == 0.0
+    assert first_flight[1] > 0.0
+    assert first_flight[2] == 0.0
+
+
+def test_emission_time_cutoff_on_parent_clock(run_in_tmpdir):
+    # A photon time cutoff of 5 s lies after every delay but before every
+    # emission time (10 s plus the delay): no delayed photon is created
+    _run(_clock_model(time_photon=5.0))
+    production, fission = _sums('statepoint.2.h5')
+    assert fission > 0.0
+    assert np.all(production == 0.0)
+
+
+def test_biased_energy_carries_importance_weight(run_in_tmpdir):
+    # Two equal lines sampled with bias 0.9 and 0.1: each photon carries the
+    # weight p/bias (5/9 and 5), so the weighted production per fission is
+    # the unbiased 0.5 per line; without the weight it would be 0.9 and 0.1
+    model = _model()
+    model.settings.particles = 4000
+    model.settings.batches = 2
+    energy = openmc.stats.Discrete([1.0e7, 1.1e7], [0.5, 0.5],
+                                   bias=[0.9, 0.1])
+    model.settings.delayed_photon_families = [
+        _family(decay_constant=LAMBDA_2, energy=energy)]
+    model.tallies = [_production_tally(LINES), _fission_tally()]
+    _run(model)
+    production, fission = _sums('statepoint.2.h5')
+    assert fission > 0.0
+    assert production[1] == 0.0
+    assert abs(production[0]/fission - 0.5) <= 0.1
+    assert abs(production[2]/fission - 0.5) <= 0.1
+
+
+def _lib_run(name):
+    import openmc.lib
+    args = ['-s', '1']
+    if config['event']:
+        args.append('--event')
+    openmc.lib.init(args, output=False)
+    try:
+        openmc.lib.run(output=False)
+    finally:
+        openmc.lib.finalize()
+    os.rename('statepoint.2.h5', name)
+    production, fission = _sums(name)
+    with h5py.File(name, 'r') as sp:
+        if 'delayed_photon_families' in sp:
+            n_families = len(sp['delayed_photon_families/decay_constant'][()])
+        else:
+            n_families = None
+    return production, fission, n_families
+
+
+def test_lib_reinitialization(run_in_tmpdir):
+    # Two initializations of the same model in one process give the same
+    # result and one family; a third without families has none
+    model = _model()
+    model.settings.particles = 1000
+    model.settings.batches = 2
+    model.settings.delayed_photon_families = [
+        _family(decay_constant=LAMBDA_2)]
+    model.tallies = [_production_tally(LINES[:2]), _fission_tally()]
+    model.export_to_xml()
+
+    first = _lib_run('first.h5')
+    second = _lib_run('second.h5')
+    assert first[2] == 1 and second[2] == 1
+    assert first[1] > 0.0 and first[0][0] > 0.0
+    np.testing.assert_array_equal(second[0], first[0])
+    assert second[1] == first[1]
+
+    model.settings.delayed_photon_families = []
+    model.export_to_xml()
+    off = _lib_run('off.h5')
+    assert off[2] is None
+    assert off[1] > 0.0
+    assert np.all(off[0] == 0.0)
