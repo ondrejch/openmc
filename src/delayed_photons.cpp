@@ -58,6 +58,11 @@ DelayedPhotonFamily::DelayedPhotonFamily(pugi::xml_node node)
 
   if (check_for_node(node, "nuclides")) {
     nuclides_ = get_node_array<std::string>(node, "nuclides");
+    if (nuclides_.empty()) {
+      fatal_error("The nuclides attribute of a delayed photon family is "
+                  "empty; omit it to attach the family to every fissionable "
+                  "nuclide.");
+    }
     std::unordered_set<std::string> seen;
     for (const auto& name : nuclides_) {
       if (!seen.insert(name).second) {
