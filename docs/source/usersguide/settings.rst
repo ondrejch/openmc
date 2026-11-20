@@ -675,6 +675,29 @@ can be selected::
 
   settings.electron_treatment = 'led'
 
+By default, delayed fission photons are accounted for by scaling the prompt
+fission photon yield (:attr:`Settings.delayed_photon_scaling`), so they are
+emitted at the time of fission. To emit them after a delay instead, define one
+or more :class:`openmc.DelayedPhotonFamily` objects, each with a decay constant
+in [1/s], a yield in photons per fission, an energy distribution and,
+optionally, the fissionable nuclides that emit it. Each delayed photon is born
+at the fission site, isotropically, at the time of the collision plus a delay
+sampled from an exponential distribution with the family's decay constant; a
+photon whose emission time exceeds the photon time cutoff is not created. The
+scaling must be turned off explicitly::
+
+  settings.delayed_photon_scaling = False
+  settings.delayed_photon_families = [
+      openmc.DelayedPhotonFamily(
+          decay_constant=0.0127, yield_=0.5,
+          energy=openmc.stats.Discrete([1.0e6], [1.0]),
+          nuclides=['U235'])
+  ]
+
+The yields do not depend on the energy of the incident neutron. Delayed photon
+families cannot be combined with :attr:`Settings.use_decay_photons` or with
+pulse-height tallies.
+
 .. note::
    Some features related to photon transport are not currently implemented,
    including:

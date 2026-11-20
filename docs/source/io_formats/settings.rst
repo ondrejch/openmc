@@ -236,6 +236,44 @@ from MF=1, MT=458 on an ENDF evaluation.
 
   *Default*: true
 
+-------------------------------------
+``<delayed_photon_families>`` Element
+-------------------------------------
+
+The ``<delayed_photon_families>`` element defines families of delayed fission
+photons that are emitted after a delay sampled from an exponential
+distribution. It requires photon transport in continuous-energy mode and
+``<delayed_photon_scaling>`` set to false, and it cannot be combined with
+``<use_decay_photons>`` or with pulse-height tallies. The element contains one
+``<family>`` sub-element per family with the following attributes and
+sub-elements:
+
+  :decay_constant
+    The decay constant of the family in [1/s]. It must be finite and positive.
+
+  :yield
+    The number of photons emitted per fission of a listed nuclide,
+    independent of the incident neutron energy. It must be finite and
+    positive.
+
+  :nuclides
+    A space-separated list of the fissionable nuclides whose fissions emit
+    photons of this family. Each must be present in a material.
+
+    *Default*: every fissionable nuclide in the model
+
+  :energy
+    The energy distribution of the emitted photons in [eV]; see
+    :ref:`univariate` for its format. A sampled energy at or above the upper
+    limit of the photon data is a fatal error.
+
+When the element is present, each state point contains a
+``delayed_photon_families`` group with the datasets ``decay_constant``,
+``yield`` and ``nuclides`` (the nuclides each family is attached to,
+separated by spaces).
+
+  *Default*: None
+
 --------------------------------
 ``<electron_treatment>`` Element
 --------------------------------

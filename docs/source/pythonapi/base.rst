@@ -30,6 +30,7 @@ Simulation Settings
    openmc.TokamakSource
    openmc.SourceParticle
    openmc.VolumeCalculation
+   openmc.DelayedPhotonFamily
    openmc.Settings
 
 .. autosummary::

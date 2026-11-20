@@ -106,6 +106,13 @@ class Settings:
         release of delayed photons.
 
         .. versionadded:: 0.12
+    delayed_photon_families : list of openmc.DelayedPhotonFamily
+        Families of delayed fission photons emitted with a delay sampled from
+        each family's decay constant. Requires photon transport and
+        :attr:`Settings.delayed_photon_scaling` set to False. An empty list
+        (the default) emits no delayed photons.
+
+        .. versionadded:: 0.16.1
     electron_treatment : {'led', 'ttb'}
         Whether to deposit all energy from electrons locally ('led') or create
         secondary bremsstrahlung photons ('ttb').
@@ -518,6 +525,8 @@ class Settings:
         self._create_fission_neutrons = None
         self._create_delayed_neutrons = None
         self._delayed_photon_scaling = None
+        self._delayed_photon_families = cv.CheckedList(
+            openmc.DelayedPhotonFamily, 'delayed photon families')
         self._material_cell_offsets = None
         self._log_grid_bins = None
 
@@ -1307,6 +1316,19 @@ class Settings:
         self._delayed_photon_scaling = value
 
     @property
+    def delayed_photon_families(self) -> list[openmc.DelayedPhotonFamily]:
+        return self._delayed_photon_families
+
+    @delayed_photon_families.setter
+    def delayed_photon_families(
+        self, families: Iterable[openmc.DelayedPhotonFamily]
+    ):
+        cv.check_type('delayed photon families', families, Iterable,
+                      openmc.DelayedPhotonFamily)
+        self._delayed_photon_families = cv.CheckedList(
+            openmc.DelayedPhotonFamily, 'delayed photon families', families)
+
+    @property
     def material_cell_offsets(self) -> bool:
         return self._material_cell_offsets
 
@@ -1982,6 +2004,27 @@ class Settings:
             elem = ET.SubElement(root, "delayed_photon_scaling")
             elem.text = str(self._delayed_photon_scaling).lower()
 
+    def _create_delayed_photon_families_subelement(self, root):
+        if not self._delayed_photon_families:
+            return
+        if self._energy_mode == 'multi-group':
+            raise ValueError('Delayed photon families are not supported in '
+                             'multigroup mode.')
+        if self._photon_transport is not True:
+            raise ValueError('Delayed photon families require photon '
+                             'transport to be turned on.')
+        if self._delayed_photon_scaling is not False:
+            raise ValueError('Delayed photon families require '
+                             'delayed_photon_scaling to be set to False; '
+                             'otherwise delayed photons would be counted '
+                             'twice.')
+        if self._use_decay_photons:
+            raise ValueError('Delayed photon families cannot be combined '
+                             'with decay photons (use_decay_photons).')
+        element = ET.SubElement(root, "delayed_photon_families")
+        for family in self._delayed_photon_families:
+            element.append(family.to_xml_element())
+
     def _create_event_based_subelement(self, root):
         if self._event_based is not None:
             elem = ET.SubElement(root, "event_based")
@@ -2514,6 +2557,14 @@ class Settings:
         if text is not None:
             self.delayed_photon_scaling = text in ('true', '1')
 
+    def _delayed_photon_families_from_xml_element(self, root):
+        elem = root.find('delayed_photon_families')
+        if elem is not None:
+            self.delayed_photon_families = [
+                openmc.DelayedPhotonFamily.from_xml_element(family)
+                for family in elem.findall('family')
+            ]
+
     def _event_based_from_xml_element(self, root):
         text = get_text(root, 'event_based')
         if text is not None:
@@ -2729,6 +2780,7 @@ class Settings:
         self._create_create_fission_neutrons_subelement(element)
         self._create_create_delayed_neutrons_subelement(element)
         self._create_delayed_photon_scaling_subelement(element)
+        self._create_delayed_photon_families_subelement(element)
         self._create_event_based_subelement(element)
         self._create_max_particles_in_flight_subelement(element)
         self._create_max_events_subelement(element)
@@ -2849,6 +2901,7 @@ class Settings:
         settings._create_fission_neutrons_from_xml_element(elem)
         settings._create_delayed_neutrons_from_xml_element(elem)
         settings._delayed_photon_scaling_from_xml_element(elem)
+        settings._delayed_photon_families_from_xml_element(elem)
         settings._event_based_from_xml_element(elem)
         settings._max_particles_in_flight_from_xml_element(elem)
         settings._max_particle_events_from_xml_element(elem)
