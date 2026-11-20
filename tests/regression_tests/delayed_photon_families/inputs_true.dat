@@ -1,0 +1,73 @@
+<?xml version='1.0' encoding='utf-8'?>
+<model>
+  <materials>
+    <material id="1" depletable="true">
+      <density value="18.75" units="g/cm3"/>
+      <nuclide name="U235" ao="1.0"/>
+    </material>
+  </materials>
+  <geometry>
+    <cell id="1" material="1" region="-1" universe="1"/>
+    <surface id="1" type="sphere" boundary="vacuum" coeffs="0.0 0.0 0.0 4.0"/>
+  </geometry>
+  <settings>
+    <run_mode>fixed source</run_mode>
+    <particles>1000</particles>
+    <batches>2</batches>
+    <source type="independent" strength="1.0" particle="neutron">
+      <space type="point">
+        <parameters>0.0 0.0 0.0</parameters>
+      </space>
+      <energy type="discrete">
+        <parameters>1000000.0 1.0</parameters>
+      </energy>
+    </source>
+    <electron_treatment>led</electron_treatment>
+    <photon_transport>true</photon_transport>
+    <cutoff>
+      <time_neutron>1e-06</time_neutron>
+    </cutoff>
+    <delayed_photon_scaling>false</delayed_photon_scaling>
+    <delayed_photon_families>
+      <family decay_constant="69.31471805599453" yield="1.0" nuclides="U235">
+        <energy type="discrete">
+          <parameters>10000000.0 1.0</parameters>
+        </energy>
+      </family>
+      <family decay_constant="0.6931471805599453" yield="0.5">
+        <energy type="discrete">
+          <parameters>11000000.0 1.0</parameters>
+        </energy>
+      </family>
+    </delayed_photon_families>
+  </settings>
+  <tallies>
+    <filter id="1" type="particle">
+      <bins>photon</bins>
+    </filter>
+    <filter id="2" type="collision">
+      <bins>0</bins>
+    </filter>
+    <filter id="3" type="energy">
+      <bins>9999000.0 10001000.0 10999000.0 11001000.0</bins>
+    </filter>
+    <filter id="4" type="time">
+      <bins>0.0 0.001 0.01 0.1 1.0 10.0 1e+300</bins>
+    </filter>
+    <filter id="5" type="particle">
+      <bins>neutron</bins>
+    </filter>
+    <filter id="6" type="particleproduction">
+      <particles>photon</particles>
+      <energies>9999000.0 10001000.0 10999000.0 11001000.0</energies>
+    </filter>
+    <tally id="1" name="first flight">
+      <filters>1 2 3 4</filters>
+      <scores>flux</scores>
+    </tally>
+    <tally id="2" name="production">
+      <filters>5 6</filters>
+      <scores>events</scores>
+    </tally>
+  </tallies>
+</model>
