@@ -15,6 +15,7 @@
 #include "openmc/collision_track.h"
 #include "openmc/constants.h"
 #include "openmc/container_util.h"
+#include "openmc/delayed_photons.h"
 #include "openmc/distribution.h"
 #include "openmc/distribution_multi.h"
 #include "openmc/distribution_spatial.h"
@@ -1404,6 +1405,11 @@ void read_settings_xml(pugi::xml_node root)
     } else if (run_mode == RunMode::FIXED_SOURCE) {
       settings::use_shared_secondary_bank = true;
     }
+  }
+
+  // Delayed fission photons with sampled emission times
+  if (check_for_node(root, "delayed_photon_families")) {
+    read_delayed_photon_families(root.child("delayed_photon_families"));
   }
 }
 

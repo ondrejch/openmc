@@ -8,6 +8,7 @@
 #include "openmc/constants.h"
 #include "openmc/cross_sections.h"
 #include "openmc/dagmc.h"
+#include "openmc/delayed_photons.h"
 #include "openmc/eigenvalue.h"
 #include "openmc/event.h"
 #include "openmc/geometry.h"
@@ -50,6 +51,7 @@ void free_memory()
   free_memory_settings();
   free_memory_thermal();
   free_memory_chain();
+  free_memory_delayed_photons();
   library_clear();
   nuclides_clear();
   free_memory_source();

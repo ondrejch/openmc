@@ -4,6 +4,7 @@
 #include "openmc/bremsstrahlung.h"
 #include "openmc/chain.h"
 #include "openmc/constants.h"
+#include "openmc/delayed_photons.h"
 #include "openmc/distribution_multi.h"
 #include "openmc/eigenvalue.h"
 #include "openmc/endf.h"
@@ -1275,6 +1276,10 @@ void sample_secondary_photons(Particle& p, int i_nuclide)
         rx->products_[i_product].parent_nuclide_;
     }
   }
+
+  // Create delayed fission photons with sampled emission times
+  if (!data::delayed_photon_families.empty())
+    sample_delayed_photons(p, i_nuclide);
 }
 
 } // namespace openmc

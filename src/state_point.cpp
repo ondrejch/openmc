@@ -11,6 +11,7 @@
 #include "openmc/bank_io.h"
 #include "openmc/capi.h"
 #include "openmc/constants.h"
+#include "openmc/delayed_photons.h"
 #include "openmc/eigenvalue.h"
 #include "openmc/error.h"
 #include "openmc/file_utils.h"
@@ -133,6 +134,9 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
     // Record the mesh used for fission bank birth tags, if any
     if (birth_mesh_tags)
       write_attribute(file_id, "birth_mesh_id", settings::birth_mesh_id);
+
+    // Record the delayed photon families, if any
+    write_delayed_photon_families(file_id);
 
     // Write out information for eigenvalue run
     if (settings::run_mode == RunMode::EIGENVALUE)

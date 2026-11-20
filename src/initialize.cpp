@@ -15,6 +15,7 @@
 #include "openmc/chain.h"
 #include "openmc/constants.h"
 #include "openmc/cross_sections.h"
+#include "openmc/delayed_photons.h"
 #include "openmc/error.h"
 #include "openmc/file_utils.h"
 #include "openmc/geometry_aux.h"
@@ -133,6 +134,10 @@ int openmc_init(int argc, char* argv[], const void* intracomm)
   if (!settings::properties_file.empty()) {
     openmc_properties_import(settings::properties_file.c_str());
   }
+
+  // Attach delayed photon families to the nuclides of the model
+  if (settings::run_mode != RunMode::PLOTTING)
+    finalize_delayed_photon_families();
 
   // Reset locale to previous state
   if (std::setlocale(LC_ALL, prev_locale.c_str()) == NULL) {
