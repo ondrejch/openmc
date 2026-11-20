@@ -680,11 +680,13 @@ fission photon yield (:attr:`Settings.delayed_photon_scaling`), so they are
 emitted at the time of fission. To emit them after a delay instead, define one
 or more :class:`openmc.DelayedPhotonFamily` objects, each with a decay constant
 in [1/s], a yield in photons per fission, an energy distribution and,
-optionally, the fissionable nuclides that emit it. Each delayed photon is born
-at the fission site, isotropically, at the time of the collision plus a delay
-sampled from an exponential distribution with the family's decay constant; a
-photon whose emission time exceeds the photon time cutoff is not created. The
-scaling must be turned off explicitly::
+optionally, the fissionable nuclides that emit it. At every collision with a
+nuclide the family is attached to, the expected number of delayed photons is
+the yield times the ratio of the fission and total cross sections of that
+nuclide. Each delayed photon is born at the collision site, isotropically, at
+the time of the collision plus a delay sampled from an exponential distribution
+with the family's decay constant; a photon whose emission time exceeds the
+photon time cutoff is not created. The scaling must be turned off explicitly::
 
   settings.delayed_photon_scaling = False
   settings.delayed_photon_families = [
