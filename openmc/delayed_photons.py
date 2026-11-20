@@ -36,8 +36,8 @@ class DelayedPhotonFamily(EqualityMixin):
     energy : openmc.stats.Univariate
         Energy distribution of the emitted photons in [eV]
     nuclides : iterable of str, optional
-        Nuclides whose fissions emit photons of this family. If not given,
-        every fissionable nuclide in the model emits them.
+        Nuclides whose fissions emit photons of this family, each listed once.
+        If not given, every fissionable nuclide in the model emits them.
 
     Attributes
     ----------
@@ -109,12 +109,23 @@ class DelayedPhotonFamily(EqualityMixin):
     @nuclides.setter
     def nuclides(self, nuclides: Iterable[str] | None):
         if nuclides is not None:
+            if isinstance(nuclides, str):
+                raise TypeError('The nuclides of a delayed photon family must '
+                                'be an iterable of str, not a str '
+                                f'({nuclides!r}); pass a list of names, '
+                                "e.g. ['U235'].")
             cv.check_type('nuclides', nuclides, Iterable, str)
             nuclides = list(nuclides)
             if not nuclides:
                 raise ValueError('The nuclides of a delayed photon family '
                                  'must not be an empty list; use None for '
                                  'every fissionable nuclide.')
+            seen = set()
+            for name in nuclides:
+                if name in seen:
+                    raise ValueError(f'Nuclide {name} is listed more than '
+                                     'once in a delayed photon family.')
+                seen.add(name)
         self._nuclides = nuclides
 
     def to_xml_element(self) -> ET.Element:

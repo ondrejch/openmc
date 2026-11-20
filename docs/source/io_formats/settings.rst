@@ -258,7 +258,8 @@ sub-elements:
 
   :nuclides
     A space-separated list of the fissionable nuclides whose fissions emit
-    photons of this family. Each must be present in a material.
+    photons of this family. Each must be present in a material and listed
+    only once.
 
     *Default*: every fissionable nuclide in the model
 

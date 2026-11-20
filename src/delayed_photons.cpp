@@ -58,6 +58,14 @@ DelayedPhotonFamily::DelayedPhotonFamily(pugi::xml_node node)
 
   if (check_for_node(node, "nuclides")) {
     nuclides_ = get_node_array<std::string>(node, "nuclides");
+    std::unordered_set<std::string> seen;
+    for (const auto& name : nuclides_) {
+      if (!seen.insert(name).second) {
+        fatal_error(fmt::format("Nuclide {} is listed more than once in a "
+                                "delayed photon family.",
+          name));
+      }
+    }
   }
 
   if (!check_for_node(node, "energy")) {
