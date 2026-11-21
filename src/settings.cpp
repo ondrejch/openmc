@@ -117,6 +117,7 @@ array<double, 4> time_cutoff {INFTY, INFTY, INFTY, INFTY};
 int birth_mesh_id {0};
 const RegularMesh* birth_mesh {nullptr};
 bool secondary_birth_inheritance {false};
+bool photon_birth_inheritance {false};
 int ifp_n_generation {-1};
 int legendre_to_tabular_points {C_NONE};
 int max_order {0};
@@ -919,6 +920,19 @@ void read_settings_xml(pugi::xml_node root)
       get_node_value_bool(root, "secondary_birth_inheritance");
   }
 
+  // Whether photons, electrons and positrons keep the birth position and cell
+  // of the particle that produced them. Photons are transported only in
+  // continuous-energy mode, so this also refuses multigroup mode.
+  if (check_for_node(root, "photon_birth_inheritance")) {
+    photon_birth_inheritance =
+      get_node_value_bool(root, "photon_birth_inheritance");
+    if (photon_birth_inheritance && !photon_transport) {
+      fatal_error("Photon birth inheritance requires photon transport to be "
+                  "turned on (photon transport is available only in "
+                  "continuous-energy mode).");
+    }
+  }
+
   // Check if the user has specified to write state points
   if (check_for_node(root, "state_point")) {
 
@@ -1425,6 +1439,7 @@ void free_memory_settings()
   settings::birth_mesh_id = 0;
   settings::birth_mesh = nullptr;
   settings::secondary_birth_inheritance = false;
+  settings::photon_birth_inheritance = false;
 }
 
 //==============================================================================

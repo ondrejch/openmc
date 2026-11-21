@@ -122,6 +122,11 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
     write_attribute(file_id, "photon_transport", settings::photon_transport);
     write_attribute(file_id, "secondary_birth_inheritance",
       settings::secondary_birth_inheritance);
+    // Written only when on, so that a run without the option writes the same
+    // file as before the option existed
+    if (settings::photon_birth_inheritance)
+      write_attribute(file_id, "photon_birth_inheritance",
+        settings::photon_birth_inheritance);
     write_dataset(file_id, "n_particles", settings::n_particles);
     write_dataset(file_id, "n_batches", settings::n_batches);
 

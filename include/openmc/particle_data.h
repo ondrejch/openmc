@@ -71,11 +71,12 @@ struct SourceSite {
   int birth_mesh_bin {-1};
   double lifetime {0.0}; //!< time since birth of the neutron's generation [s]
 
-  // Birth position and cell of the neutron that banked the site, for a
+  // Birth position and cell of the particle that banked the site, for a
   // neutron banked by Particle::create_secondary() or Particle::split() while
-  // <secondary_birth_inheritance> is on. born_inherited is 1 for such a site
-  // and 0 for every other site, which leaves r_born and cell_born unused. Not
-  // written to files.
+  // <secondary_birth_inheritance> is on, and for a photon, electron or
+  // positron banked by either while <photon_birth_inheritance> is on.
+  // born_inherited is 1 for such a site and 0 for every other site, which
+  // leaves r_born and cell_born unused. Not written to files.
   Position r_born;
   int cell_born {C_NONE};
   int born_inherited {0};

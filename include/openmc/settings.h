@@ -60,6 +60,12 @@ extern const RegularMesh* birth_mesh; //!< Mesh used to tag fission sites
 // produced them (<secondary_birth_inheritance>; see SourceSite::r_born)
 extern bool secondary_birth_inheritance;
 
+// Whether the photons, electrons and positrons banked by
+// Particle::create_secondary() and Particle::split() keep the birth position
+// and cell of the particle that produced them (<photon_birth_inheritance>;
+// see SourceSite::r_born)
+extern bool photon_birth_inheritance;
+
 // Boolean flags
 extern bool assume_separate;      //!< assume tallies are spatially separate?
 extern bool check_overlaps;       //!< check overlaps in geometry?

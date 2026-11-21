@@ -40,6 +40,17 @@
 
 namespace openmc {
 
+namespace {
+
+// Whether <photon_birth_inheritance> applies to a site of this type
+bool inherits_photon_birth(ParticleType type)
+{
+  return type.is_photon() || type == ParticleType::electron() ||
+         type == ParticleType::positron();
+}
+
+} // namespace
+
 //==============================================================================
 // Particle implementation
 //==============================================================================
@@ -128,6 +139,16 @@ bool Particle::create_secondary(
     }
   }
 
+  // With <photon_birth_inheritance>, a photon, electron or positron keeps the
+  // birth position and cell of the particle that produced it, whatever its
+  // type, so that every particle of a photon cascade carries the birth of the
+  // neutron that started it
+  if (settings::photon_birth_inheritance && inherits_photon_birth(type)) {
+    bank.r_born = r_born();
+    bank.cell_born = cell_born();
+    bank.born_inherited = 1;
+  }
+
   local_secondary_bank().emplace_back(bank);
   return true;
 }
@@ -164,6 +185,13 @@ void Particle::split(double wgt)
       bank.cell_born = cell_born();
       bank.born_inherited = 1;
     }
+  }
+  // With <photon_birth_inheritance>, a split photon, electron or positron
+  // keeps the birth of the particle it was split from
+  if (settings::photon_birth_inheritance && inherits_photon_birth(type())) {
+    bank.r_born = r_born();
+    bank.cell_born = cell_born();
+    bank.born_inherited = 1;
   }
   bank.parent_id = current_work();
   if (settings::use_shared_secondary_bank) {
@@ -220,6 +248,12 @@ void Particle::from_source(const SourceSite* src)
   // it. A cell_born of C_NONE (a neutron split before its first cell search)
   // is set at the first cell search, as for any other particle.
   if (settings::secondary_birth_inheritance && src->born_inherited != 0) {
+    r_born() = src->r_born;
+    cell_born() = src->cell_born;
+  } else if (settings::photon_birth_inheritance && src->born_inherited != 0 &&
+             inherits_photon_birth(src->particle)) {
+    // With <photon_birth_inheritance>, the same for a photon, electron or
+    // positron
     r_born() = src->r_born;
     cell_born() = src->cell_born;
   }
