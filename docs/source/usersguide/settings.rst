@@ -700,6 +700,21 @@ The yields do not depend on the energy of the incident neutron. Delayed photon
 families cannot be combined with :attr:`Settings.use_decay_photons` or with
 pulse-height tallies.
 
+A photon's birth position and birth cell, which :class:`openmc.MeshBornFilter`
+and :class:`openmc.CellBornFilter` use, are by default where it was created: the
+neutron collision that produced it, or the photon interaction for fluorescence,
+annihilation and bremsstrahlung photons. To attribute every photon of a cascade
+to the birth of the neutron that started it instead, turn on
+:attr:`Settings.photon_birth_inheritance`::
+
+  settings.photon_birth_inheritance = True
+
+With this setting, every photon, electron and positron, and every split copy of
+one, keeps the birth position and cell of the particle that produced it.
+Neutrons follow :attr:`Settings.secondary_birth_inheritance` alone; with both
+settings on, a photon made by an :math:`(n,2n)` neutron carries the birth of the
+neutron that started that chain.
+
 .. note::
    Some features related to photon transport are not currently implemented,
    including:

@@ -200,6 +200,17 @@ class Settings:
         :tallies: Whether the 'tallies.out' file should be written (bool)
     particles : int
         Number of particles per generation
+    photon_birth_inheritance : bool
+        Whether a photon, electron or positron keeps the birth position and
+        birth cell of the particle that produced it, whatever the type of that
+        particle, as do the split copies of one. A whole photon cascade then
+        carries the birth of the neutron or source particle that started it in
+        :class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter`.
+        Neutrons follow :attr:`Settings.secondary_birth_inheritance` alone.
+        Requires photon transport. If not specified, the birth position and
+        cell of such a particle are where it was created.
+
+        .. versionadded:: 0.16.1
     photon_transport : bool
         Whether to use photon transport.
     plot_seed : int
@@ -293,9 +304,11 @@ class Settings:
         This affects :class:`openmc.MeshBornFilter`,
         :class:`openmc.CellBornFilter` and the fission site tags of
         :attr:`Settings.birth_mesh`. Fission neutrons, external source
-        particles and particles other than neutrons never inherit. If not
-        specified, the birth position and cell restart at the collision or
-        split that created the neutron.
+        particles and particles other than neutrons never inherit (for
+        photons, electrons and positrons, see
+        :attr:`Settings.photon_birth_inheritance`). If not specified, the
+        birth position and cell restart at the collision or split that created
+        the neutron.
 
         .. versionadded:: 0.16.1
     seed : int
@@ -517,6 +530,7 @@ class Settings:
         self._ufs_mesh = None
         self._birth_mesh = None
         self._secondary_birth_inheritance = None
+        self._photon_birth_inheritance = None
 
         self._resonance_scattering = {}
         self._volume_calculations = cv.CheckedList(
@@ -1246,6 +1260,15 @@ class Settings:
         self._secondary_birth_inheritance = value
 
     @property
+    def photon_birth_inheritance(self) -> bool:
+        return self._photon_birth_inheritance
+
+    @photon_birth_inheritance.setter
+    def photon_birth_inheritance(self, value: bool):
+        cv.check_type('photon birth inheritance', value, bool)
+        self._photon_birth_inheritance = value
+
+    @property
     def resonance_scattering(self) -> dict:
         return self._resonance_scattering
 
@@ -1964,6 +1987,19 @@ class Settings:
             elem = ET.SubElement(root, "secondary_birth_inheritance")
             elem.text = str(self._secondary_birth_inheritance).lower()
 
+    def _create_photon_birth_inheritance_subelement(self, root):
+        if self._photon_birth_inheritance is None:
+            return
+        if self._photon_birth_inheritance:
+            if self._energy_mode == 'multi-group':
+                raise ValueError('Photon birth inheritance is not supported '
+                                 'in multigroup mode.')
+            if self._photon_transport is not True:
+                raise ValueError('Photon birth inheritance requires photon '
+                                 'transport to be turned on.')
+        elem = ET.SubElement(root, "photon_birth_inheritance")
+        elem.text = str(self._photon_birth_inheritance).lower()
+
     def _create_use_decay_photons_subelement(self, root):
         if self._use_decay_photons is not None:
             element = ET.SubElement(root, "use_decay_photons")
@@ -2526,6 +2562,11 @@ class Settings:
         if text is not None:
             self.secondary_birth_inheritance = text in ('true', '1')
 
+    def _photon_birth_inheritance_from_xml_element(self, root):
+        text = get_text(root, 'photon_birth_inheritance')
+        if text is not None:
+            self.photon_birth_inheritance = text in ('true', '1')
+
     def _resonance_scattering_from_xml_element(self, root):
         elem = root.find('resonance_scattering')
         if elem is not None:
@@ -2775,6 +2816,7 @@ class Settings:
         self._create_ufs_mesh_subelement(element, mesh_memo)
         self._create_birth_mesh_subelement(element, mesh_memo)
         self._create_secondary_birth_inheritance_subelement(element)
+        self._create_photon_birth_inheritance_subelement(element)
         self._create_resonance_scattering_subelement(element)
         self._create_volume_calcs_subelement(element)
         self._create_create_fission_neutrons_subelement(element)
@@ -2897,6 +2939,7 @@ class Settings:
         settings._ufs_mesh_from_xml_element(elem, meshes)
         settings._birth_mesh_from_xml_element(elem, meshes)
         settings._secondary_birth_inheritance_from_xml_element(elem)
+        settings._photon_birth_inheritance_from_xml_element(elem)
         settings._resonance_scattering_from_xml_element(elem)
         settings._create_fission_neutrons_from_xml_element(elem)
         settings._create_delayed_neutrons_from_xml_element(elem)

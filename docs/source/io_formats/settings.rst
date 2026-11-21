@@ -581,6 +581,29 @@ particles per batch for a fixed source simulation.
 
   *Default*: None
 
+.. _photon_birth_inheritance:
+
+--------------------------------------
+``<photon_birth_inheritance>`` Element
+--------------------------------------
+
+The ``<photon_birth_inheritance>`` element indicates whether a photon, electron
+or positron keeps the birth position and birth cell of the particle that
+produced it, whatever the type of that particle. These are used by
+:class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter`. When this
+element is true, the photons made by a neutron (delayed fission photons
+included), the fluorescence, annihilation and bremsstrahlung photons that those
+photons make in turn, and the split copies of any of them all carry the birth
+position and cell of the neutron that started the cascade, so that a photon
+tally binned by birth refers to the birth of that neutron. When it is false, the birth position and cell of such a particle are
+where it was created. Neutrons are governed by the
+``<secondary_birth_inheritance>`` element alone. This element requires photon
+transport to be turned on, and so it cannot be used in multigroup mode. When it
+is true, it is recorded in the ``photon_birth_inheritance`` attribute of state
+point files, which is absent otherwise.
+
+  *Default*: false
+
 ------------------------------
 ``<photon_transport>`` Element
 ------------------------------
@@ -821,7 +844,8 @@ is true, its birth position and cell are kept as well, so that every birth
 filter refers to the birth of the source or fission neutron that started its
 chain. When it is false, they are those of the collision or split that created
 the neutron. Fission neutrons, external source particles, and particles other
-than neutrons never inherit them. A neutron split before its first cell search,
+than neutrons never inherit them (for photons, electrons and positrons, see
+:ref:`photon_birth_inheritance`). A neutron split before its first cell search,
 at the start of its history, passes no birth cell; the split neutron then
 determines it at the same position. The setting is recorded in the
 ``secondary_birth_inheritance`` attribute of state point files.
