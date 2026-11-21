@@ -595,12 +595,14 @@ element is true, the photons made by a neutron (delayed fission photons
 included), the fluorescence, annihilation and bremsstrahlung photons that those
 photons make in turn, and the split copies of any of them all carry the birth
 position and cell of the neutron that started the cascade, so that a photon
-tally binned by birth refers to the birth of that neutron. When it is false, the birth position and cell of such a particle are
-where it was created. Neutrons are governed by the
-``<secondary_birth_inheritance>`` element alone. This element requires photon
-transport to be turned on, and so it cannot be used in multigroup mode. When it
-is true, it is recorded in the ``photon_birth_inheritance`` attribute of state
-point files, which is absent otherwise.
+tally binned by birth refers to the birth of that neutron. When it is false,
+the birth position and cell of such a particle are where it was created.
+Neutrons are governed by the ``<secondary_birth_inheritance>`` element alone.
+This element requires photon transport to be turned on, and so it cannot be
+used in multigroup mode. It cannot be true with a pulse-height tally, which
+uses the birth cell of a particle to find the cell in which it was created.
+When it is true, it is recorded in the ``photon_birth_inheritance`` attribute
+of state point files, which is absent otherwise.
 
   *Default*: false
 

@@ -663,6 +663,12 @@ void Tally::set_scores(const vector<std::string>& scores)
         fatal_error("Pulse-height tallies are not compatible with filters "
                     "other than CellFilter and EnergyFilter");
       }
+      // Pulse-height scoring finds the cell in which a secondary particle was
+      // created from its birth cell, which photon birth inheritance replaces
+      if (settings::photon_birth_inheritance) {
+        fatal_error("Photon birth inheritance cannot be combined with "
+                    "pulse-height tallies.");
+      }
       type_ = TallyType::PULSE_HEIGHT;
       // Collect all unique cell indices covered by this tally.
       // If no CellFilter is present, all cells in the geometry are scored.

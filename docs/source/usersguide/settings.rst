@@ -713,7 +713,8 @@ With this setting, every photon, electron and positron, and every split copy of
 one, keeps the birth position and cell of the particle that produced it.
 Neutrons follow :attr:`Settings.secondary_birth_inheritance` alone; with both
 settings on, a photon made by an :math:`(n,2n)` neutron carries the birth of the
-neutron that started that chain.
+neutron that started that chain. Photon birth inheritance cannot be combined
+with pulse-height tallies.
 
 .. note::
    Some features related to photon transport are not currently implemented,

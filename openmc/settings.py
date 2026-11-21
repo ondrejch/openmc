@@ -207,8 +207,9 @@ class Settings:
         carries the birth of the neutron or source particle that started it in
         :class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter`.
         Neutrons follow :attr:`Settings.secondary_birth_inheritance` alone.
-        Requires photon transport. If not specified, the birth position and
-        cell of such a particle are where it was created.
+        Requires photon transport and cannot be combined with pulse-height
+        tallies. If not specified, the birth position and cell of such a
+        particle are where it was created.
 
         .. versionadded:: 0.16.1
     photon_transport : bool
