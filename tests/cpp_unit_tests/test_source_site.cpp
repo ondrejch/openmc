@@ -78,25 +78,30 @@ std::vector<Field> fields(const SourceSite& s)
 }
 
 // Particle positions are stored in the coordinate levels, so give each
-// particle one level while a test runs, and restore the setting afterwards
+// particle one level while a test runs, and restore the settings afterwards.
+// Photon birth inheritance is off unless a test turns it on.
 class BirthInheritance {
 public:
   BirthInheritance()
     : n_coord_levels_ {model::n_coord_levels},
-      inheritance_ {settings::secondary_birth_inheritance}
+      inheritance_ {settings::secondary_birth_inheritance},
+      photon_inheritance_ {settings::photon_birth_inheritance}
   {
     model::n_coord_levels = 1;
+    settings::photon_birth_inheritance = false;
   }
 
   ~BirthInheritance()
   {
     model::n_coord_levels = n_coord_levels_;
     settings::secondary_birth_inheritance = inheritance_;
+    settings::photon_birth_inheritance = photon_inheritance_;
   }
 
 private:
   int n_coord_levels_;
   bool inheritance_;
+  bool photon_inheritance_;
 };
 
 const Position R {1.0, 2.0, 3.0};
@@ -123,6 +128,18 @@ void require_not_marked(const SourceSite& site)
   REQUIRE(site.r_born == Position {0.0, 0.0, 0.0});
   REQUIRE(site.cell_born == C_NONE);
 }
+
+void require_marked(
+  const SourceSite& site, const Position& r_born, int cell_born)
+{
+  REQUIRE(site.born_inherited == 1);
+  REQUIRE(site.r_born == r_born);
+  REQUIRE(site.cell_born == cell_born);
+}
+
+// A second birth, for parents other than the first
+const Position R_BORN_2 {7.5, -8.25, 9.0};
+constexpr int CELL_BORN_2 {11};
 
 // A site with a distinct value in every field, for site i of rank rank
 SourceSite distinct_site(int rank, int i)
@@ -295,6 +312,175 @@ TEST_CASE_METHOD(
     REQUIRE(q.cell_born() == C_NONE);
     REQUIRE(q.delayed_group_born() == 3);
   }
+}
+
+TEST_CASE_METHOD(BirthInheritance,
+  "With photon birth inheritance, photons, electrons and positrons carry the "
+  "parent's birth")
+{
+  for (bool secondary : {false, true}) {
+    settings::secondary_birth_inheritance = secondary;
+    settings::photon_birth_inheritance = true;
+    INFO("secondary_birth_inheritance = " << secondary);
+
+    // A neutron: neutrons follow <secondary_birth_inheritance> alone, as
+    // without the option, and every other secondary carries the birth
+    Particle p;
+    set_parent(p, ParticleType::neutron());
+    REQUIRE(p.create_secondary(p.wgt(), p.u(), p.E(), ParticleType::neutron()));
+    p.split(0.5);
+    REQUIRE(p.create_secondary(p.wgt(), p.u(), 1.0e6, ParticleType::photon()));
+    REQUIRE(
+      p.create_secondary(p.wgt(), p.u(), 1.0e6, ParticleType::electron()));
+    REQUIRE(
+      p.create_secondary(p.wgt(), p.u(), 1.0e6, ParticleType::positron()));
+
+    const auto& bank = p.local_secondary_bank();
+    REQUIRE(bank.size() == 5);
+    for (int i = 0; i < 2; ++i) {
+      INFO("neutron site " << i);
+      REQUIRE(bank[i].particle == ParticleType::neutron());
+      REQUIRE(bank[i].lifetime == 1.25e-6);
+      REQUIRE(bank[i].delayed_group == 2);
+      if (secondary) {
+        require_marked(bank[i], R_BORN, CELL_BORN);
+      } else {
+        require_not_marked(bank[i]);
+      }
+    }
+    const ParticleType types[] {ParticleType::photon(),
+      ParticleType::electron(), ParticleType::positron()};
+    for (int i = 2; i < 5; ++i) {
+      INFO("site " << i);
+      REQUIRE(bank[i].particle == types[i - 2]);
+      require_marked(bank[i], R_BORN, CELL_BORN);
+      // Only the birth fields change: the site is made where the parent is,
+      // with no clock and no delayed group
+      REQUIRE(bank[i].r == R);
+      REQUIRE(bank[i].E == 1.0e6);
+      REQUIRE(bank[i].wgt == 1.0);
+      REQUIRE(bank[i].lifetime == 0.0);
+      REQUIRE(bank[i].delayed_group == 0);
+    }
+
+    // A photon, an electron and a positron with another birth: their split
+    // copies and their photons, electrons and positrons carry their birth;
+    // a neutron made by a photon is never marked
+    for (const auto& parent : types) {
+      INFO("parent " << parent.pdg_number());
+      Particle q;
+      set_parent(q, parent);
+      q.r_born() = R_BORN_2;
+      q.cell_born() = CELL_BORN_2;
+      q.split(0.5);
+      for (const auto& type : types) {
+        REQUIRE(q.create_secondary(q.wgt(), q.u(), 1.0e6, type));
+      }
+      REQUIRE(
+        q.create_secondary(q.wgt(), q.u(), 1.0e6, ParticleType::neutron()));
+
+      const auto& sites = q.local_secondary_bank();
+      REQUIRE(sites.size() == 5);
+      REQUIRE(sites[0].particle == parent);
+      for (int i = 0; i < 4; ++i) {
+        INFO("site " << i);
+        require_marked(sites[i], R_BORN_2, CELL_BORN_2);
+        REQUIRE(sites[i].r == R);
+      }
+      for (int i = 1; i < 4; ++i) {
+        REQUIRE(sites[i].particle == types[i - 1]);
+      }
+      REQUIRE(sites[4].particle == ParticleType::neutron());
+      require_not_marked(sites[4]);
+    }
+  }
+}
+
+TEST_CASE_METHOD(BirthInheritance,
+  "Without photon birth inheritance, no photon, electron or positron is "
+  "marked")
+{
+  for (bool secondary : {false, true}) {
+    settings::secondary_birth_inheritance = secondary;
+    INFO("secondary_birth_inheritance = " << secondary);
+    for (const auto& parent : {ParticleType::neutron(), ParticleType::photon(),
+           ParticleType::electron(), ParticleType::positron()}) {
+      INFO("parent " << parent.pdg_number());
+      Particle q;
+      set_parent(q, parent);
+      if (!parent.is_neutron()) {
+        q.split(0.5);
+      }
+      for (const auto& type : {ParticleType::photon(), ParticleType::electron(),
+             ParticleType::positron()}) {
+        REQUIRE(q.create_secondary(q.wgt(), q.u(), 1.0e6, type));
+      }
+      for (const auto& site : q.local_secondary_bank()) {
+        require_not_marked(site);
+      }
+    }
+  }
+}
+
+TEST_CASE_METHOD(BirthInheritance,
+  "A marked photon, electron or positron site restores its birth with the "
+  "option")
+{
+  for (const auto& type : {ParticleType::photon(), ParticleType::electron(),
+         ParticleType::positron()}) {
+    SourceSite marked;
+    marked.particle = type;
+    marked.r = R;
+    marked.r_born = R_BORN;
+    marked.cell_born = CELL_BORN;
+    marked.born_inherited = 1;
+    SourceSite unmarked = marked;
+    unmarked.born_inherited = 0;
+
+    for (bool photon : {false, true}) {
+      for (bool secondary : {false, true}) {
+        settings::photon_birth_inheritance = photon;
+        settings::secondary_birth_inheritance = secondary;
+        INFO("particle " << type.pdg_number()
+                         << ", photon_birth_inheritance = " << photon
+                         << ", secondary_birth_inheritance = " << secondary);
+
+        // <secondary_birth_inheritance> restores every marked site as before
+        // the option existed; the option restores the marked sites of its
+        // types
+        Particle p;
+        p.from_source(&marked);
+        REQUIRE(p.type() == type);
+        REQUIRE(p.r() == R);
+        if (photon || secondary) {
+          REQUIRE(p.r_born() == R_BORN);
+          REQUIRE(p.cell_born() == CELL_BORN);
+        } else {
+          REQUIRE(p.r_born() == R);
+          REQUIRE(p.cell_born() == C_NONE);
+        }
+
+        Particle q;
+        q.from_source(&unmarked);
+        REQUIRE(q.r_born() == R);
+        REQUIRE(q.cell_born() == C_NONE);
+      }
+    }
+  }
+
+  // The option does not restore a marked neutron site
+  SourceSite neutron;
+  neutron.r = R;
+  neutron.r_born = R_BORN;
+  neutron.cell_born = CELL_BORN;
+  neutron.born_inherited = 1;
+  settings::photon_birth_inheritance = true;
+  settings::secondary_birth_inheritance = false;
+  Particle p;
+  p.from_source(&neutron);
+  REQUIRE(p.type() == ParticleType::neutron());
+  REQUIRE(p.r_born() == R);
+  REQUIRE(p.cell_born() == C_NONE);
 }
 
 #ifdef OPENMC_MPI

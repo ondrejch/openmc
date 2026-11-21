@@ -183,7 +183,8 @@ def mg_model(directory, fills, run_mode='fixed source',
     return model, cells
 
 
-def ce_model(opt_in=None, photons=False, particles=500, batches=2):
+def ce_model(opt_in=None, photons=False, particles=500, batches=2,
+             photon_opt_in=None):
     """Continuous-energy Be-9 model with a 14 MeV source. With photons, cell
     c2 is iron, whose inelastic scattering emits photons."""
     beryllium = openmc.Material(name='Be9')
@@ -202,6 +203,8 @@ def ce_model(opt_in=None, photons=False, particles=500, batches=2):
                                opt_in)
     model.settings.cutoff = {'energy_neutron': 1.0e3}
     model.settings.photon_transport = photons
+    if photon_opt_in is not None:
+        model.settings.photon_birth_inheritance = photon_opt_in
     return model, cells
 
 
@@ -293,11 +296,11 @@ def tally_sum(statepoint, name):
     return tally.sum.reshape(tally.num_filter_bins, len(tally.scores))
 
 
-def statepoint_attribute(path):
+def statepoint_attribute(path, name='secondary_birth_inheritance'):
     with h5py.File(path, 'r') as f:
-        if 'secondary_birth_inheritance' not in f.attrs:
+        if name not in f.attrs:
             return None
-        return int(f.attrs['secondary_birth_inheritance'])
+        return int(f.attrs[name])
 
 
 def relative_difference(x, reference):
@@ -506,12 +509,34 @@ def run_ce_photons(directory, opt_in):
     return run(model, directory)
 
 
+def run_ce_photon_birth(directory, photon_opt_in):
+    """The 'ce photons' model with <secondary_birth_inheritance> on and
+    <photon_birth_inheritance> set to photon_opt_in, with neutron and photon
+    tallies by birth mesh bin and birth cell for every estimator"""
+    model, cells = ce_model(opt_in=True, photons=True, particles=200,
+                            photon_opt_in=photon_opt_in)
+    model.tallies = []
+    for estimator in ESTIMATORS:
+        particles = openmc.ParticleFilter(['neutron', 'photon'])
+        model.tallies.append(_tally(f'particle {estimator}', [particles],
+                                    ['flux'], estimator))
+        model.tallies.append(_tally(
+            f'particle mesh born {estimator}',
+            [particles, openmc.MeshBornFilter(_mesh(BORN_DIMENSION))],
+            ['flux'], estimator))
+        model.tallies.append(_tally(
+            f'particle cell born {estimator}',
+            [particles, openmc.CellBornFilter(cells)], ['flux'], estimator))
+    return run(model, directory)
+
+
 CASES = {
     'mg scatter': run_mg_scatter,
     'mg fission': run_mg_fission,
     'mg eigenvalue': run_mg_eigenvalue,
     'ce': run_ce,
     'ce photons': run_ce_photons,
+    'ce photon birth': run_ce_photon_birth,
 }
 
 
@@ -621,3 +646,41 @@ def test_ce_photons_never_inherit(statepoints):
     assert relative_difference(neutron[index_b0], reference[0]) <= RTOL
     share = np.delete(photon, index_b0).sum() / photon.sum()
     assert share >= MIN_SHARE, share
+
+
+def test_ce_photons_inherit_with_option(statepoints):
+    """With <photon_birth_inheritance>, every photon is born, like every
+    neutron, in the birth mesh bin and birth cell of the source, for every
+    estimator; the option changes no transport, so the tallies without birth
+    filter and the neutron tallies by birth are the same as without it, where
+    photons are born where they are made"""
+    on = statepoints('ce photon birth', True)
+    off = statepoints('ce photon birth', None)
+    assert_attribute(on, True)
+    assert_attribute(off, True)
+    assert statepoint_attribute(on, 'photon_birth_inheritance') == 1
+    assert statepoint_attribute(off, 'photon_birth_inheritance') is None
+
+    sources = (('mesh born', mesh_bin(BORN_DIMENSION, SOURCE)),
+               ('cell born', 0))
+    with openmc.StatePoint(on) as sp_on, openmc.StatePoint(off) as sp_off:
+        for estimator in ESTIMATORS:
+            name = f'particle {estimator}'
+            reference = tally_sum(sp_on, name)[:, 0]
+            assert reference[1] > 0.0
+            assert relative_difference(
+                reference, tally_sum(sp_off, name)[:, 0]) <= RTOL, name
+            for kind, index in sources:
+                name = f'particle {kind} {estimator}'
+                sums = tally_sum(sp_on, name)[:, 0].reshape(2, -1)
+                sums_off = tally_sum(sp_off, name)[:, 0].reshape(2, -1)
+                for i, particle in enumerate(('neutron', 'photon')):
+                    assert np.all(np.delete(sums[i], index) == 0.0), \
+                        (name, particle)
+                    assert relative_difference(
+                        sums[i, index:index + 1],
+                        reference[i:i + 1]) <= RTOL, (name, particle)
+                assert relative_difference(sums[0], sums_off[0]) <= RTOL, name
+                photon = sums_off[1]
+                share = np.delete(photon, index).sum() / photon.sum()
+                assert share >= MIN_SHARE, (name, share)
