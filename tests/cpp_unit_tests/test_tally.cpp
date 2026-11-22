@@ -1,15 +1,28 @@
+#include "openmc/constants.h"
 #include "openmc/particle.h"
+#include "openmc/settings.h"
 #include "openmc/tallies/filter_delayedgroupborn.h"
 #include "openmc/tallies/filter_energy.h"
 #include "openmc/tallies/filter_legendre.h"
 #include "openmc/tallies/filter_lifetime_moment.h"
 #include "openmc/tallies/tally.h"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <fmt/core.h>
 #include <pugixml.hpp>
 
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <sstream>
 #include <stdexcept>
+#include <streambuf>
 #include <string>
+
+#ifndef OPENMC_MPI
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 using namespace openmc;
 
@@ -238,4 +251,140 @@ TEST_CASE("Delayed group born filter bins by the birth delayed group")
   REQUIRE(tally->delayedgroup_filter_ == C_NONE);
   tally->set_scores({"nu-fission", "absorption"});
   REQUIRE(tally->scores_.size() == 2);
+}
+
+namespace {
+
+// Restores the two birth inheritance settings at the end of a test case
+class BirthSettings {
+public:
+  BirthSettings()
+    : photon_ {settings::photon_birth_inheritance},
+      secondary_ {settings::secondary_birth_inheritance}
+  {}
+  ~BirthSettings()
+  {
+    settings::photon_birth_inheritance = photon_;
+    settings::secondary_birth_inheritance = secondary_;
+  }
+
+private:
+  bool photon_;
+  bool secondary_;
+};
+
+#ifndef OPENMC_MPI
+// Writes a stream straight to a file descriptor. A reporter may redirect
+// std::cerr (the JUnit reporter does), so the child process points std::cerr
+// at the pipe itself.
+class FdBuffer : public std::streambuf {
+public:
+  explicit FdBuffer(int fd) : fd_ {fd} {}
+
+protected:
+  int_type overflow(int_type c) override
+  {
+    if (traits_type::eq_int_type(c, traits_type::eof()))
+      return traits_type::not_eof(c);
+    char ch = traits_type::to_char_type(c);
+    return ::write(fd_, &ch, 1) == 1 ? c : traits_type::eof();
+  }
+
+  std::streamsize xsputn(const char* s, std::streamsize n) override
+  {
+    std::streamsize done = 0;
+    while (done < n) {
+      ssize_t k = ::write(fd_, s + done, n - done);
+      if (k <= 0)
+        break;
+      done += k;
+    }
+    return done;
+  }
+
+private:
+  int fd_;
+};
+
+// Exit status of a child process that called std::exit(), as fatal_error()
+// does. The child leaves at once from an exit handler, so that no static
+// object of the test run is destroyed in it.
+constexpr int EXITED = 97;
+
+void leave_child()
+{
+  std::_Exit(EXITED);
+}
+#endif
+
+// The words of a message, one space apart (fatal_error() wraps long lines)
+std::string words(const std::string& text)
+{
+  std::istringstream in {text};
+  std::string word, out;
+  while (in >> word)
+    out += (out.empty() ? "" : " ") + word;
+  return out;
+}
+
+} // namespace
+
+TEST_CASE("Pulse-height scores are accepted without photon birth inheritance")
+{
+  BirthSettings restore;
+  settings::photon_birth_inheritance = false;
+  settings::secondary_birth_inheritance = GENERATE(false, true);
+
+  Tally* tally = Tally::create();
+  vector<std::string> scores {"pulse-height"};
+  tally->set_scores(scores);
+  REQUIRE(tally->type_ == TallyType::PULSE_HEIGHT);
+  REQUIRE(tally->scores_ == vector<int> {SCORE_PULSE_HEIGHT});
+}
+
+TEST_CASE("Pulse-height scores are refused with photon birth inheritance")
+{
+#ifdef OPENMC_MPI
+  // fatal_error() calls MPI_Abort, which would end the whole test run
+  SKIP("The refusal is tested in a child process without MPI only");
+#else
+  // fatal_error() ends the process, so the scores are set in a child process
+  // whose error output is read here
+  bool secondary = GENERATE(false, true);
+  int fds[2];
+  REQUIRE(pipe(fds) == 0);
+  std::cout.flush();
+  std::cerr.flush();
+  std::fflush(nullptr);
+  pid_t pid = fork();
+  REQUIRE(pid >= 0);
+  if (pid == 0) {
+    close(fds[0]);
+    FdBuffer pipe_buffer {fds[1]};
+    std::cerr.rdbuf(&pipe_buffer);
+    std::atexit(leave_child);
+    settings::photon_birth_inheritance = true;
+    settings::secondary_birth_inheritance = secondary;
+    Tally* tally = Tally::create();
+    vector<std::string> scores {"pulse-height"};
+    tally->set_scores(scores);
+    // Reached only if the scores were accepted
+    std::_Exit(0);
+  }
+  close(fds[1]);
+  std::string err;
+  char buffer[256];
+  ssize_t n;
+  while ((n = read(fds[0], buffer, sizeof(buffer))) > 0)
+    err.append(buffer, n);
+  close(fds[0]);
+  int status = 0;
+  REQUIRE(waitpid(pid, &status, 0) == pid);
+
+  INFO("child standard error: " << err);
+  REQUIRE(WIFEXITED(status));
+  REQUIRE(WEXITSTATUS(status) == EXITED);
+  REQUIRE(words(err).find("ERROR: Photon birth inheritance cannot be combined "
+                          "with pulse-height tallies.") != std::string::npos);
+#endif
 }

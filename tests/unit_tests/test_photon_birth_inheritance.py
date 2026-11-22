@@ -1,8 +1,11 @@
 """Tests of the <photon_birth_inheritance> setting: the XML round trip, the
-refusals at export, the state point attribute and the reset between
-openmc.lib sessions."""
+refusals at export, the state point attribute, the reset between
+openmc.lib sessions and the refusal of pulse-height tallies."""
 import os
 from pathlib import Path
+import subprocess
+import sys
+import textwrap
 import xml.etree.ElementTree as ET
 
 import h5py
@@ -206,3 +209,196 @@ def test_lib_session_resets_setting(run_in_tmpdir):
     assert _share_outside_source_bin(on) == 0.0
     assert _attribute(absent) is None
     assert _share_outside_source_bin(absent) >= 1.0e-3
+
+
+# =============================================================================
+# Pulse-height tallies
+# =============================================================================
+
+# Pulse-height scoring finds the cell in which a photon, electron or positron
+# was created from its birth cell, which the setting replaces, so a
+# pulse-height score is a fatal error while the setting is on
+
+PULSE_HEIGHT_REFUSAL = ('Photon birth inheritance cannot be combined with '
+                        'pulse-height tallies.')
+
+
+def _words(text):
+    # The error message may be wrapped over lines
+    return ' '.join(text.split())
+
+
+def _pulse_height_model(opt_in=None, filters='cell energy', **kwargs):
+    """The iron cube of _model() with a pulse-height tally"""
+    model = _model(opt_in, particles=100, batches=1)
+    for name, value in kwargs.items():
+        setattr(model.settings, name, value)
+    tally = openmc.Tally(name='pulse height')
+    tally.filters = []
+    if 'cell' in filters:
+        tally.filters.append(openmc.CellFilter(
+            list(model.geometry.get_all_cells().values())))
+    if 'energy' in filters:
+        tally.filters.append(openmc.EnergyFilter([0.0, 1.0e3, 1.0e5, 1.0e7]))
+    tally.scores = ['pulse-height']
+    model.tallies.append(tally)
+    return model
+
+
+def _export(model, form):
+    if form == 'model.xml':
+        model.export_to_model_xml()
+    else:
+        model.export_to_xml()
+
+
+def _run_executable(directory='.'):
+    return subprocess.run([config['exe']], cwd=directory, capture_output=True,
+                          text=True, timeout=600)
+
+
+@pytest.mark.parametrize('form', ['model.xml', 'separate files'])
+@pytest.mark.parametrize('filters', ['cell energy', 'energy', ''])
+def test_executable_refuses_pulse_height(run_in_tmpdir, form, filters):
+    _export(_pulse_height_model(True, filters), form)
+    result = _run_executable()
+    assert result.returncode != 0
+    assert PULSE_HEIGHT_REFUSAL in _words(result.stdout + result.stderr)
+    # Refused while reading the inputs: no transport and no state point
+    assert not list(Path('.').glob('statepoint.*.h5'))
+
+
+@pytest.mark.parametrize('form', ['model.xml', 'separate files'])
+@pytest.mark.parametrize('opt_in, kwargs', [
+    (None, {}), (False, {}), (None, {'secondary_birth_inheritance': True}),
+    (False, {'secondary_birth_inheritance': True})],
+    ids=['absent', 'false', 'absent-secondary', 'false-secondary'])
+def test_executable_accepts_pulse_height_without_setting(run_in_tmpdir, form,
+                                                         opt_in, kwargs):
+    _export(_pulse_height_model(opt_in, **kwargs), form)
+    result = _run_executable()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert PULSE_HEIGHT_REFUSAL not in _words(result.stdout + result.stderr)
+    with openmc.StatePoint('statepoint.1.h5') as sp:
+        tally = sp.get_tally(name='pulse height')
+        assert tally.scores == ['pulse-height']
+        assert tally.sum.sum() > 0.0
+
+
+def test_executable_refusal_independent_of_secondary_setting(run_in_tmpdir):
+    # Refused with <secondary_birth_inheritance> off as well as on
+    for value in (False, True):
+        os.mkdir(str(value))
+        _pulse_height_model(True, secondary_birth_inheritance=value
+                            ).export_to_model_xml(str(value))
+        result = _run_executable(str(value))
+        assert result.returncode != 0
+        assert PULSE_HEIGHT_REFUSAL in _words(result.stdout + result.stderr)
+
+
+# The C API path (openmc_tally_set_scores). A fatal error ends the process, so
+# each case runs openmc.lib in a child process. The child prints a marker
+# after each step; a refused step prints none.
+
+_LIB_SCRIPT = textwrap.dedent("""
+    import sys
+    import openmc.lib
+
+    def step(name):
+        print(name, flush=True)
+
+    for directory, order in zip(sys.argv[1::2], sys.argv[2::2]):
+        openmc.lib.init(args=['-s', '1', directory], output=False)
+        step('init ' + directory)
+        if order != 'no tally':
+            tally = openmc.lib.Tally()
+            energy = openmc.lib.EnergyFilter([0.0, 1.0e3, 1.0e7])
+            if order == 'filters first':
+                tally.filters = [energy]
+                step('filters set')
+            tally.scores = ['pulse-height']
+            step('scores set ' + tally.type)
+            if order == 'scores first':
+                tally.filters = [energy]
+                step('filters set')
+        openmc.lib.finalize()
+        step('finalized ' + directory)
+""")
+
+
+def _lib_child(*sessions):
+    """Run openmc.lib sessions in a child process, one per (directory,
+    order) pair, each directory holding a model.xml"""
+    Path('child.py').write_text(_LIB_SCRIPT)
+    env = dict(os.environ)
+    package_root = str(Path(openmc.__file__).resolve().parent.parent)
+    env['PYTHONPATH'] = os.pathsep.join(
+        [package_root] + ([env['PYTHONPATH']] if 'PYTHONPATH' in env else []))
+    args = [item for session in sessions for item in session]
+    result = subprocess.run([sys.executable, 'child.py', *args],
+                            capture_output=True, text=True, env=env,
+                            timeout=600)
+    return result, result.stdout.splitlines()
+
+
+def _write_model(directory, opt_in, pulse_height=False):
+    os.mkdir(directory)
+    model = (_pulse_height_model(opt_in) if pulse_height
+             else _model(opt_in, particles=100, batches=1))
+    model.export_to_model_xml(directory)
+
+
+@pytest.mark.parametrize('order', ['filters first', 'scores first',
+                                   'no filters'])
+def test_lib_refuses_pulse_height(run_in_tmpdir, order):
+    _write_model('on', True)
+    result, steps = _lib_child(('on', order))
+    assert result.returncode != 0
+    assert PULSE_HEIGHT_REFUSAL in _words(result.stdout + result.stderr)
+    assert 'init on' in steps
+    assert not any(step.startswith('scores set') for step in steps)
+
+
+@pytest.mark.parametrize('opt_in', [None, False])
+@pytest.mark.parametrize('order', ['filters first', 'scores first',
+                                   'no filters'])
+def test_lib_accepts_pulse_height_without_setting(run_in_tmpdir, opt_in,
+                                                  order):
+    _write_model('off', opt_in)
+    result, steps = _lib_child(('off', order))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'scores set pulse-height' in steps
+    assert 'finalized off' in steps
+
+
+def test_lib_refusal_follows_the_session_setting(run_in_tmpdir):
+    """A pulse-height tally accepted in a session without the setting is
+    refused in a later session with it, and accepted again after a session
+    with it ends"""
+    _write_model('off', False, pulse_height=True)
+    _write_model('on', True)
+    _write_model('absent', None)
+
+    # The setting on after a session in which a pulse-height tally, read from
+    # the inputs and made through the C API, was accepted
+    result, steps = _lib_child(('off', 'filters first'),
+                               ('on', 'filters first'))
+    assert result.returncode != 0
+    assert PULSE_HEIGHT_REFUSAL in _words(result.stdout + result.stderr)
+    assert steps[:4] == ['init off', 'filters set', 'scores set pulse-height',
+                         'finalized off']
+    assert steps[4:] == ['init on', 'filters set']
+
+    # The setting off after a session with it on
+    result, steps = _lib_child(('on', 'no tally'), ('absent', 'scores first'))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert steps == ['init on', 'finalized on', 'init absent',
+                     'scores set pulse-height', 'filters set',
+                     'finalized absent']
+
+
+def test_docstring_states_pulse_height_restriction():
+    doc = _words(openmc.Settings.__doc__)
+    start = doc.index('photon_birth_inheritance : bool')
+    end = doc.index('photon_transport : bool', start)
+    assert 'cannot be combined with pulse-height tallies' in doc[start:end]
