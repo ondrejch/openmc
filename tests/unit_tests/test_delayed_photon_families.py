@@ -309,11 +309,14 @@ def _multigroup(root):
     (_family_attr('yield', None), 'yield'),
     (_family_energy_removed, 'energy distribution'),
     (_family_attr('nuclides', 'O16'), 'not present in any material'),
+    (_family_attr('nuclides', ''), 'is empty'),
+    (_family_attr('nuclides', '   '), 'is empty'),
 ], ids=['scaling-absent', 'scaling-true', 'photon-transport-off',
         'decay-photons', 'multigroup', 'decay-constant-zero',
         'decay-constant-negative', 'decay-constant-inf',
         'decay-constant-missing', 'yield-negative', 'yield-zero',
-        'yield-missing', 'energy-missing', 'nuclide-absent'])
+        'yield-missing', 'energy-missing', 'nuclide-absent',
+        'nuclides-empty', 'nuclides-blank'])
 def test_executable_refusals(run_in_tmpdir, edit, message):
     with pytest.raises(RuntimeError, match=message):
         _run(_model(), edit)
