@@ -397,6 +397,131 @@ def test_lib_refusal_follows_the_session_setting(run_in_tmpdir):
                      'finalized absent']
 
 
+# openmc_simulation_init() refuses as well, with the setting on, a tally made
+# pulse-height by openmc_tally_set_type() without a pulse-height score, and the
+# pulse-height cells that a session leaves in the process. Each session of the
+# child runs the listed actions after openmc.lib.init().
+
+_INIT_SCRIPT = textwrap.dedent("""
+    import sys
+    import openmc.lib
+
+    def step(name):
+        # A simulation writes to standard output as well
+        print('step: ' + name, flush=True)
+
+    for directory, actions in zip(sys.argv[1::2], sys.argv[2::2]):
+        openmc.lib.init(args=['-s', '1', directory], output=False)
+        step('init ' + directory)
+        for action in actions.split(','):
+            if action == 'set type':
+                tally = openmc.lib.Tally()
+                tally.scores = ['flux']
+                tally.type = 'pulse-height'
+                step('type set ' + tally.type)
+            elif action == 'pulse-height scores':
+                tally = openmc.lib.Tally()
+                tally.scores = ['pulse-height']
+                step('scores set ' + tally.type)
+            elif action == 'run':
+                openmc.lib.simulation_init()
+                step('simulation initialized')
+                for _ in openmc.lib.iter_batches():
+                    pass
+                openmc.lib.simulation_finalize()
+                step('run done')
+        openmc.lib.finalize()
+        step('finalized ' + directory)
+""")
+
+
+def _init_child(*sessions):
+    Path('init_child.py').write_text(_INIT_SCRIPT)
+    env = dict(os.environ)
+    package_root = str(Path(openmc.__file__).resolve().parent.parent)
+    env['PYTHONPATH'] = os.pathsep.join(
+        [package_root] + ([env['PYTHONPATH']] if 'PYTHONPATH' in env else []))
+    args = [item for session in sessions for item in session]
+    result = subprocess.run([sys.executable, 'init_child.py', *args],
+                            capture_output=True, text=True, env=env,
+                            timeout=600)
+    steps = [line[len('step: '):] for line in result.stdout.splitlines()
+             if line.startswith('step: ')]
+    return result, steps
+
+
+def _refused(result):
+    return (result.returncode != 0 and PULSE_HEIGHT_REFUSAL in
+            _words(result.stdout + result.stderr))
+
+
+def test_simulation_init_refuses_tally_type(run_in_tmpdir):
+    """A tally made pulse-height by its type alone is refused when the
+    simulation starts"""
+    _write_model('on', True)
+    result, steps = _init_child(('on', 'set type,run'))
+    assert _refused(result)
+    assert steps == ['init on', 'type set pulse-height']
+
+
+@pytest.mark.parametrize('opt_in', [None, False])
+def test_simulation_init_accepts_tally_type_without_setting(run_in_tmpdir,
+                                                            opt_in):
+    _write_model('off', opt_in)
+    result, steps = _init_child(('off', 'set type,run'))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert steps == ['init off', 'type set pulse-height',
+                     'simulation initialized', 'run done', 'finalized off']
+
+
+def test_simulation_init_refuses_cells_of_earlier_session(run_in_tmpdir):
+    """With the setting on, a run in the same process as an earlier session
+    with a pulse-height tally is refused, although it has no pulse-height
+    tally: the pulse-height cells of that session remain"""
+    _write_model('ph', False, pulse_height=True)
+    _write_model('lib', False)
+    _write_model('on', True)
+
+    # A pulse-height tally read from the inputs
+    result, steps = _init_child(('ph', 'run'), ('on', 'run'))
+    assert _refused(result)
+    assert steps == ['init ph', 'simulation initialized', 'run done',
+                     'finalized ph', 'init on']
+
+    # A pulse-height tally made through the C API, never run
+    result, steps = _init_child(('lib', 'pulse-height scores'), ('on', 'run'))
+    assert _refused(result)
+    assert steps == ['init lib', 'scores set pulse-height', 'finalized lib',
+                     'init on']
+
+
+@pytest.mark.parametrize('first', ['ph', 'lib'])
+def test_later_session_without_setting_accepted(run_in_tmpdir, first):
+    """The pulse-height cells left by an earlier session are refused only with
+    the setting on"""
+    _write_model('ph', False, pulse_height=True)
+    _write_model('lib', None)
+    _write_model('off', False)
+    actions = 'run' if first == 'ph' else 'pulse-height scores'
+    result, steps = _init_child((first, actions), ('off', 'run'))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert steps[-4:] == ['init off', 'simulation initialized', 'run done',
+                          'finalized off']
+
+
+def test_later_session_with_setting_after_other_session_accepted(
+        run_in_tmpdir):
+    """With the setting on, a run after an earlier session without any
+    pulse-height tally is accepted"""
+    _write_model('off', False)
+    _write_model('on', True)
+    result, steps = _init_child(('off', 'run'), ('on', 'run'))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert steps == ['init off', 'simulation initialized', 'run done',
+                     'finalized off', 'init on', 'simulation initialized',
+                     'run done', 'finalized on']
+
+
 def test_docstring_states_pulse_height_restriction():
     doc = _words(openmc.Settings.__doc__)
     start = doc.index('photon_birth_inheritance : bool')

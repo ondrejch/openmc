@@ -1,3 +1,4 @@
+#include "openmc/capi.h"
 #include "openmc/constants.h"
 #include "openmc/particle.h"
 #include "openmc/settings.h"
@@ -13,6 +14,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -311,9 +313,54 @@ private:
 // object of the test run is destroyed in it.
 constexpr int EXITED = 97;
 
+// Exit status of a child process whose setup did not hold
+constexpr int PRECONDITION = 98;
+
 void leave_child()
 {
   std::_Exit(EXITED);
+}
+
+// How a child process ended and what it wrote to std::cerr
+struct ChildResult {
+  int status;
+  std::string err;
+};
+
+// Run body in a child process with photon birth inheritance on, from a model
+// with no tally and no pulse-height cell. The child exits with status 0 if
+// body returns and with EXITED if it calls std::exit().
+ChildResult in_child(const std::function<void()>& body)
+{
+  int fds[2];
+  REQUIRE(pipe(fds) == 0);
+  std::cout.flush();
+  std::cerr.flush();
+  std::fflush(nullptr);
+  pid_t pid = fork();
+  REQUIRE(pid >= 0);
+  if (pid == 0) {
+    close(fds[0]);
+    FdBuffer pipe_buffer {fds[1]};
+    std::cerr.rdbuf(&pipe_buffer);
+    std::atexit(leave_child);
+    // Tallies made by other test cases of this run are not the child's
+    model::tallies.clear();
+    model::tally_map.clear();
+    model::pulse_height_cells.clear();
+    settings::photon_birth_inheritance = true;
+    body();
+    std::_Exit(0);
+  }
+  close(fds[1]);
+  ChildResult result {0, ""};
+  char buffer[256];
+  ssize_t n;
+  while ((n = read(fds[0], buffer, sizeof(buffer))) > 0)
+    result.err.append(buffer, n);
+  close(fds[0]);
+  REQUIRE(waitpid(pid, &result.status, 0) == pid);
+  return result;
 }
 #endif
 
@@ -351,40 +398,57 @@ TEST_CASE("Pulse-height scores are refused with photon birth inheritance")
   // fatal_error() ends the process, so the scores are set in a child process
   // whose error output is read here
   bool secondary = GENERATE(false, true);
-  int fds[2];
-  REQUIRE(pipe(fds) == 0);
-  std::cout.flush();
-  std::cerr.flush();
-  std::fflush(nullptr);
-  pid_t pid = fork();
-  REQUIRE(pid >= 0);
-  if (pid == 0) {
-    close(fds[0]);
-    FdBuffer pipe_buffer {fds[1]};
-    std::cerr.rdbuf(&pipe_buffer);
-    std::atexit(leave_child);
-    settings::photon_birth_inheritance = true;
+  ChildResult child = in_child([secondary] {
     settings::secondary_birth_inheritance = secondary;
     Tally* tally = Tally::create();
     vector<std::string> scores {"pulse-height"};
     tally->set_scores(scores);
-    // Reached only if the scores were accepted
-    std::_Exit(0);
-  }
-  close(fds[1]);
-  std::string err;
-  char buffer[256];
-  ssize_t n;
-  while ((n = read(fds[0], buffer, sizeof(buffer))) > 0)
-    err.append(buffer, n);
-  close(fds[0]);
-  int status = 0;
-  REQUIRE(waitpid(pid, &status, 0) == pid);
+  });
 
-  INFO("child standard error: " << err);
-  REQUIRE(WIFEXITED(status));
-  REQUIRE(WEXITSTATUS(status) == EXITED);
-  REQUIRE(words(err).find("ERROR: Photon birth inheritance cannot be combined "
-                          "with pulse-height tallies.") != std::string::npos);
+  INFO("child standard error: " << child.err);
+  REQUIRE(WIFEXITED(child.status));
+  REQUIRE(WEXITSTATUS(child.status) == EXITED);
+  REQUIRE(words(child.err).find(
+            "ERROR: Photon birth inheritance cannot be combined with "
+            "pulse-height tallies.") != std::string::npos);
+#endif
+}
+
+TEST_CASE("Simulation init refuses pulse-height scoring with photon birth "
+          "inheritance")
+{
+#ifdef OPENMC_MPI
+  SKIP("The refusal is tested in a child process without MPI only");
+#else
+  // openmc_simulation_init() refuses before it reads any nuclear data, either
+  // a tally whose type was set without a pulse-height score
+  // (openmc_tally_set_type) or pulse-height cells left in the process
+  std::string source =
+    GENERATE(as<std::string> {}, "tally type", "pulse-height cells");
+  ChildResult child = in_child([&source] {
+    // A failed precondition ends the child with a status of its own
+    if (source == "tally type") {
+      Tally* tally = Tally::create();
+      vector<std::string> scores {"flux"};
+      tally->set_scores(scores);
+      int32_t index = model::tallies.size() - 1;
+      if (openmc_tally_set_type(index, "pulse-height") != 0 ||
+          tally->type_ != TallyType::PULSE_HEIGHT ||
+          !model::pulse_height_cells.empty())
+        std::_Exit(PRECONDITION);
+    } else {
+      model::pulse_height_cells.push_back(0);
+      if (!model::tallies.empty())
+        std::_Exit(PRECONDITION);
+    }
+    openmc_simulation_init();
+  });
+
+  INFO(source << "; child standard error: " << child.err);
+  REQUIRE(WIFEXITED(child.status));
+  REQUIRE(WEXITSTATUS(child.status) == EXITED);
+  REQUIRE(words(child.err).find(
+            "ERROR: Photon birth inheritance cannot be combined with "
+            "pulse-height tallies.") != std::string::npos);
 #endif
 }
