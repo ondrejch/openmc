@@ -83,6 +83,23 @@ int openmc_simulation_init()
   if (simulation::initialized)
     return 0;
 
+  // Pulse-height scoring finds the cell in which a secondary particle was
+  // created from its birth cell, which photon birth inheritance replaces.
+  // Tally::set_scores() refuses a pulse-height score while the setting is on;
+  // this also refuses a tally made pulse-height by openmc_tally_set_type() and
+  // the pulse-height cells left by an earlier session in the same process.
+  if (settings::photon_birth_inheritance) {
+    bool pulse_height = !model::pulse_height_cells.empty();
+    for (const auto& t : model::tallies) {
+      if (t->type_ == TallyType::PULSE_HEIGHT)
+        pulse_height = true;
+    }
+    if (pulse_height) {
+      fatal_error("Photon birth inheritance cannot be combined with "
+                  "pulse-height tallies.");
+    }
+  }
+
   // Initialize nuclear data (energy limits, log grid)
   if (settings::run_CE) {
     initialize_data();
