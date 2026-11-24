@@ -12,6 +12,7 @@
 #include <fmt/core.h>
 #include <pugixml.hpp>
 
+#include <algorithm>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -375,31 +376,59 @@ void raise_by_default(int sig)
   std::raise(sig);
 }
 
-// Gives each of the signals a handler other than the default action while it
-// lives and restores the earlier actions when it ends
+// Gives each of the signals the handler raise_by_default() and restores the
+// earlier actions when restore() is called or when it ends
 class SignalHandlers {
 public:
-  explicit SignalHandlers(const vector<int>& signals) : signals_ {signals}
+  explicit SignalHandlers(const vector<int>& signals)
   {
     struct sigaction action {};
     action.sa_handler = raise_by_default;
     sigemptyset(&action.sa_mask);
-    for (int sig : signals_) {
+    for (int sig : signals) {
       struct sigaction old;
-      sigaction(sig, &action, &old);
+      if (sigaction(sig, &action, &old) != 0)
+        return;
+      signals_.push_back(sig);
       old_.push_back(old);
     }
+    installed_ = true;
   }
-  ~SignalHandlers()
+  SignalHandlers(const SignalHandlers&) = delete;
+  SignalHandlers& operator=(const SignalHandlers&) = delete;
+  ~SignalHandlers() { restore(); }
+
+  // Whether every signal was given the handler
+  bool installed() const { return installed_; }
+
+  // Restores the earlier actions and returns whether every one was restored
+  bool restore()
   {
+    bool restored = true;
     for (size_t i = 0; i < signals_.size(); ++i)
-      sigaction(signals_[i], &old_[i], nullptr);
+      restored = sigaction(signals_[i], &old_[i], nullptr) == 0 && restored;
+    signals_.clear();
+    old_.clear();
+    return restored;
   }
 
 private:
   vector<int> signals_;
   vector<struct sigaction> old_;
+  bool installed_ {false};
 };
+
+// The handlers of the signals in this process
+vector<void (*)(int)> handlers_of(const vector<int>& signals)
+{
+  vector<void (*)(int)> handlers;
+  for (int sig : signals) {
+    struct sigaction action;
+    REQUIRE(sigaction(sig, nullptr, &action) == 0);
+    handlers.push_back(action.sa_handler);
+  }
+  return handlers;
+}
 #endif
 
 // The words of a message, one space apart (fatal_error() wraps long lines)
@@ -503,17 +532,27 @@ TEST_CASE("Child processes of the refusal tests have default signal actions")
   // The test framework handles some of these signals and not others, so
   // every one of them has a handler of the test's own in the parent
   vector<int> signals {SIGSEGV, SIGABRT, SIGFPE, SIGILL, SIGBUS};
-  ChildResult child;
-  {
-    SignalHandlers handlers {signals};
-    child = in_child([&signals] {
-      for (int sig : signals) {
-        struct sigaction old;
-        if (sigaction(sig, nullptr, &old) != 0 || old.sa_handler != SIG_DFL)
-          std::_Exit(PRECONDITION);
-      }
-    });
-  }
+  SignalHandlers handlers {signals};
+  REQUIRE(handlers.installed());
+  vector<void (*)(int)> before = handlers_of(signals);
+  REQUIRE(std::count(before.begin(), before.end(), raise_by_default) ==
+          signals.size());
+
+  ChildResult child = in_child([&signals] {
+    for (int sig : signals) {
+      struct sigaction old;
+      if (sigaction(sig, nullptr, &old) != 0 || old.sa_handler != SIG_DFL)
+        std::_Exit(PRECONDITION);
+    }
+  });
+
+  // The actions are reset in the child process only
+  vector<void (*)(int)> after = handlers_of(signals);
+  size_t unchanged = 0;
+  for (size_t i = 0; i < signals.size(); ++i)
+    unchanged += after[i] == before[i];
+  REQUIRE(unchanged == signals.size());
+  REQUIRE(handlers.restore());
 
   INFO("child standard error: " << child.err);
   if (WIFSIGNALED(child.status))
