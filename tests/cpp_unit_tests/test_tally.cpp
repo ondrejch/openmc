@@ -12,6 +12,7 @@
 #include <fmt/core.h>
 #include <pugixml.hpp>
 
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -329,7 +330,9 @@ struct ChildResult {
 
 // Run body in a child process with photon birth inheritance on, from a model
 // with no tally and no pulse-height cell. The child exits with status 0 if
-// body returns and with EXITED if it calls std::exit().
+// body returns and with EXITED if it calls std::exit(). Its fatal signals
+// have their default action, so a child that crashes ends by its own signal
+// and not in a handler of the test framework that it inherited.
 ChildResult in_child(const std::function<void()>& body)
 {
   int fds[2];
@@ -340,6 +343,8 @@ ChildResult in_child(const std::function<void()>& body)
   pid_t pid = fork();
   REQUIRE(pid >= 0);
   if (pid == 0) {
+    for (int sig : {SIGSEGV, SIGABRT, SIGFPE, SIGILL, SIGBUS})
+      std::signal(sig, SIG_DFL);
     close(fds[0]);
     FdBuffer pipe_buffer {fds[1]};
     std::cerr.rdbuf(&pipe_buffer);
@@ -362,6 +367,39 @@ ChildResult in_child(const std::function<void()>& body)
   REQUIRE(waitpid(pid, &result.status, 0) == pid);
   return result;
 }
+
+// Restores the default action of a signal and raises it again
+void raise_by_default(int sig)
+{
+  std::signal(sig, SIG_DFL);
+  std::raise(sig);
+}
+
+// Gives each of the signals a handler other than the default action while it
+// lives and restores the earlier actions when it ends
+class SignalHandlers {
+public:
+  explicit SignalHandlers(const vector<int>& signals) : signals_ {signals}
+  {
+    struct sigaction action {};
+    action.sa_handler = raise_by_default;
+    sigemptyset(&action.sa_mask);
+    for (int sig : signals_) {
+      struct sigaction old;
+      sigaction(sig, &action, &old);
+      old_.push_back(old);
+    }
+  }
+  ~SignalHandlers()
+  {
+    for (size_t i = 0; i < signals_.size(); ++i)
+      sigaction(signals_[i], &old_[i], nullptr);
+  }
+
+private:
+  vector<int> signals_;
+  vector<struct sigaction> old_;
+};
 #endif
 
 // The words of a message, one space apart (fatal_error() wraps long lines)
@@ -406,6 +444,8 @@ TEST_CASE("Pulse-height scores are refused with photon birth inheritance")
   });
 
   INFO("child standard error: " << child.err);
+  if (WIFSIGNALED(child.status))
+    UNSCOPED_INFO("child ended by signal " << WTERMSIG(child.status));
   REQUIRE(WIFEXITED(child.status));
   REQUIRE(WEXITSTATUS(child.status) == EXITED);
   REQUIRE(words(child.err).find(
@@ -445,10 +485,40 @@ TEST_CASE("Simulation init refuses pulse-height scoring with photon birth "
   });
 
   INFO(source << "; child standard error: " << child.err);
+  if (WIFSIGNALED(child.status))
+    UNSCOPED_INFO("child ended by signal " << WTERMSIG(child.status));
   REQUIRE(WIFEXITED(child.status));
   REQUIRE(WEXITSTATUS(child.status) == EXITED);
   REQUIRE(words(child.err).find(
             "ERROR: Photon birth inheritance cannot be combined with "
             "pulse-height tallies.") != std::string::npos);
+#endif
+}
+
+TEST_CASE("Child processes of the refusal tests have default signal actions")
+{
+#ifdef OPENMC_MPI
+  SKIP("The child processes are run without MPI only");
+#else
+  // The test framework handles some of these signals and not others, so
+  // every one of them has a handler of the test's own in the parent
+  vector<int> signals {SIGSEGV, SIGABRT, SIGFPE, SIGILL, SIGBUS};
+  ChildResult child;
+  {
+    SignalHandlers handlers {signals};
+    child = in_child([&signals] {
+      for (int sig : signals) {
+        struct sigaction old;
+        if (sigaction(sig, nullptr, &old) != 0 || old.sa_handler != SIG_DFL)
+          std::_Exit(PRECONDITION);
+      }
+    });
+  }
+
+  INFO("child standard error: " << child.err);
+  if (WIFSIGNALED(child.status))
+    UNSCOPED_INFO("child ended by signal " << WTERMSIG(child.status));
+  REQUIRE(WIFEXITED(child.status));
+  REQUIRE(WEXITSTATUS(child.status) == 0);
 #endif
 }
