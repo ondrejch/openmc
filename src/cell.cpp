@@ -967,10 +967,16 @@ std::pair<double, int32_t> Region::distance(
 //==============================================================================
 
 std::pair<double, int32_t> Region::distance_to_nearest_surface(Position r,
-  Direction u, int32_t on_surface, bool ignore_coincident_surfaces) const
+  Direction u, int32_t on_surface, bool ignore_coincident_surfaces,
+  bool keep_boundary, bool in_region) const
 {
   double min_dist {INFTY};
   int32_t i_surf {std::numeric_limits<int32_t>::max()};
+
+  // Surface of an ignored intersection, unless several surfaces have one
+  double near_dist {INFTY};
+  int32_t near_surf {0};
+  bool several_near {false};
 
   for (int32_t token : expression_) {
     // Ignore this token if it corresponds to an operator rather than a region.
@@ -986,8 +992,15 @@ std::pair<double, int32_t> Region::distance_to_nearest_surface(Position r,
     // When the ray is already known to be on a surface, ignore intersections
     // with other surfaces at the same location to avoid repeatedly crossing
     // between them due to roundoff.
-    if (ignore_coincident_surfaces && d < FP_COINCIDENT)
+    if (ignore_coincident_surfaces && d < FP_COINCIDENT) {
+      if (near_surf == 0) {
+        near_surf = std::abs(token);
+        near_dist = d;
+      } else if (near_surf != std::abs(token)) {
+        several_near = true;
+      }
       continue;
+    }
 
     // Check if this distance is the new minimum.
     if (d < min_dist) {
@@ -995,6 +1008,29 @@ std::pair<double, int32_t> Region::distance_to_nearest_surface(Position r,
         min_dist = d;
         i_surf = -token;
       }
+    }
+  }
+
+  // If requested, keep an ignored intersection when it is the only one and
+  // crossing it changes the region membership, since it is then a true
+  // boundary, e.g., where several surfaces meet. Intersections with several
+  // surfaces this close are left ignored, and so is a tangent ray, which does
+  // not cross the surface. A normal of zero, as at a cone apex, does not mean
+  // that the ray is tangent. The sense of on_surface is not reliable this close
+  // to it, so the side it was crossed to is kept. The senses of other surfaces
+  // may also be evaluated on the wrong side, so the change must come from this
+  // surface: on its other side, the membership must be that of the start.
+  if (keep_boundary && near_surf != 0 && !several_near) {
+    Position r_cross {r + near_dist * u};
+    Direction normal {model::surfaces[near_surf - 1]->normal(r_cross)};
+    double projection {u.dot(normal)};
+    bool tangent {projection == 0.0 && normal != Direction {0.0, 0.0, 0.0}};
+    int32_t crossed {projection > 0.0 ? near_surf : -near_surf};
+    if (!tangent &&
+        contains_complex(r_cross, u, crossed, on_surface) != in_region &&
+        contains_complex(r_cross, u, -crossed, on_surface) == in_region) {
+      min_dist = near_dist;
+      i_surf = crossed;
     }
   }
 
@@ -1010,10 +1046,17 @@ std::pair<double, int32_t> Region::distance_complex(
   double total_distance {0.0};
 
   while (true) {
-    auto [distance, i_surf] =
-      distance_to_nearest_surface(r, u, on_surface, on_surface != 0);
+    // Intersections within FP_COINCIDENT of the starting surface are ignored.
+    // After a virtual crossing, such an intersection that changes the region
+    // membership is the true boundary. It is the only kind returned within
+    // FP_COINCIDENT of a surface, and its side has already been determined.
+    auto [distance, i_surf] = distance_to_nearest_surface(
+      r, u, on_surface, on_surface != 0, total_distance > 0.0, in_region);
     if (distance == INFTY) {
       return {INFTY, std::numeric_limits<int32_t>::max()};
+    }
+    if (on_surface != 0 && distance < FP_COINCIDENT) {
+      return {total_distance + distance, i_surf};
     }
 
     // Move to the candidate surface and determine which side of it the ray is
@@ -1073,7 +1116,8 @@ bool Region::contains_simple(Position r, Direction u, int32_t on_surface) const
 
 //==============================================================================
 
-bool Region::contains_complex(Position r, Direction u, int32_t on_surface) const
+bool Region::contains_complex(
+  Position r, Direction u, int32_t on_surface, int32_t other_surface) const
 {
   bool in_cell = true;
   int total_depth = 0;
@@ -1089,6 +1133,10 @@ bool Region::contains_complex(Position r, Direction u, int32_t on_surface) const
       if (token == on_surface) {
         in_cell = true;
       } else if (-token == on_surface) {
+        in_cell = false;
+      } else if (token == other_surface) {
+        in_cell = true;
+      } else if (-token == other_surface) {
         in_cell = false;
       } else {
         // Note the off-by-one indexing
